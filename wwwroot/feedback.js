@@ -5,6 +5,7 @@ class AudioManager {
     constructor() {
         this.ctx = null;
         this.isMuted = false;
+        this.adPlaying = false;
         this.explosionChain = 0;
         this.chainTimeout = null;
     }
@@ -23,7 +24,7 @@ class AudioManager {
 
     // Play pleasant pop when placing an orb
     playPop(pitchMultiplier = 1.0) {
-        if (this.isMuted) return;
+        if (this.isMuted || this.adPlaying) return;
         this.init();
         if (!this.ctx) return;
 
@@ -52,7 +53,7 @@ class AudioManager {
 
     // Play explosion sound with pitch scaling based on chain reaction count
     playExplosion(chainLevel = 1) {
-        if (this.isMuted) return;
+        if (this.isMuted || this.adPlaying) return;
         this.init();
         if (!this.ctx) return;
 
@@ -101,7 +102,7 @@ class AudioManager {
 
     // Dramatic descending chime when a player is eliminated
     playEliminate() {
-        if (this.isMuted) return;
+        if (this.isMuted || this.adPlaying) return;
         this.init();
         if (!this.ctx) return;
 
@@ -125,7 +126,7 @@ class AudioManager {
 
     // Victory fanfare on game over
     playVictory() {
-        if (this.isMuted) return;
+        if (this.isMuted || this.adPlaying) return;
         this.init();
         if (!this.ctx) return;
 
@@ -153,9 +154,33 @@ class AudioManager {
             });
         } catch (e) {}
     }
+
+    // Short, soft falling phrase when the player loses
+    playDefeat() {
+        if (this.isMuted || this.adPlaying) return;
+        this.init();
+        if (!this.ctx) return;
+
+        try {
+            [392, 330, 262].forEach((freq, idx) => {
+                const now = this.ctx.currentTime + idx * 0.17;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(freq, now);
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.32);
+            });
+        } catch (e) {}
+    }
 }
 
 const audioMgr = new AudioManager();
+const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // Global blazor feedback functions
 window.blazorFunctions = {
@@ -182,11 +207,42 @@ window.blazorFunctions = {
         audioMgr.playVictory();
         window.blazorFunctions.LaunchConfetti();
     },
+    PlayDefeat: function () {
+        audioMgr.playDefeat();
+    },
     SetMute: function (muted) {
         audioMgr.isMuted = muted;
     },
+    // Silence the game while an ad plays, without touching the player's own mute setting
+    SetAdPlaying: function (playing) {
+        audioMgr.adPlaying = playing;
+        if (audioMgr.ctx) playing ? audioMgr.ctx.suspend() : audioMgr.ctx.resume();
+    },
+    ShakeBoard: function (strength) {
+        const board = document.querySelector('.game-board');
+        if (!board || !board.animate || prefersReducedMotion()) return;
+        const d = Math.min(7, strength / 2);
+        board.animate(
+            [[0, 0], [-d, d / 2], [d, -d / 2], [-d / 2, -d / 2], [d / 2, d / 2], [0, 0]]
+                .map(([x, y]) => ({ transform: `translate(${x}px, ${y}px)` })),
+            { duration: 220, easing: 'ease-out' });
+    },
+    // Opens the share sheet where there is one, otherwise copies the text
+    ShareText: async function (text) {
+        try {
+            if (navigator.share && window.matchMedia('(pointer: coarse)').matches) {
+                await navigator.share({ text });
+                return 'shared';
+            }
+            await navigator.clipboard.writeText(text);
+            return 'copied';
+        } catch (e) {
+            return e && e.name === 'AbortError' ? 'cancelled' : 'failed';
+        }
+    },
     // Confetti burst for victory celebrations
     LaunchConfetti: function () {
+        if (prefersReducedMotion()) return;
         const duration = 3000;
         const animationEnd = Date.now() + duration;
         const canvas = document.createElement('canvas');

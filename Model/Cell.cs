@@ -15,6 +15,8 @@ namespace ChainReaction.Model
         public bool IsAvailableFor(string playerName) =>
             string.IsNullOrEmpty(Name) || Name == playerName;
 
+        public Cell Clone() => (Cell)MemberwiseClone();
+
         public string CellTypeName => Capacity switch
         {
             1 => "Corner",

@@ -1,0 +1,30 @@
+@inject IJSRuntime JS
+
+@if (!string.IsNullOrEmpty(Slot))
+{
+    <aside class="w-full text-center" aria-label="Advertisement">
+        <p class="text-[10px] uppercase tracking-wider text-slate-500 mb-1">Advertisement</p>
+        <ins @ref="unit" class="adsbygoogle block"
+             style="display:block"
+             data-ad-client="@AdService.ClientId"
+             data-ad-slot="@Slot"
+             data-ad-format="auto"
+             data-full-width-responsive="true"></ins>
+    </aside>
+}
+
+@code {
+    [Parameter] public string Slot { get; set; } = string.Empty;
+
+    private ElementReference unit;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || string.IsNullOrEmpty(Slot)) return;
+        try
+        {
+            await JS.InvokeVoidAsync("gameAds.fillDisplay", unit);
+        }
+        catch (JSException) { }
+    }
+}

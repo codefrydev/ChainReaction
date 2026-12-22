@@ -1,7 +1,7 @@
 @namespace ChainReaction.Components
 @using ChainReaction.Model
 
-<div class="game-cell shrink-0 select-none @(cell.IsCritical ? "cell-critical" : "")"
+<div class="game-cell shrink-0 select-none @(cell.IsCritical ? "cell-critical" : "") @(IsHinted ? "cell-hint" : "")"
      style="@GetCellStyle()"
      @onclick="OnClick"
      @onmouseenter="OnEnter"
@@ -99,6 +99,8 @@
     [Parameter] public Cell cell { get; set; } = new();
     [Parameter] public EventCallback OnClick { get; set; }
     [Parameter] public string CurrentPlayerName { get; set; } = string.Empty;
+
+    [Parameter] public bool IsHinted { get; set; }
 
     private bool isHovered = false;
 

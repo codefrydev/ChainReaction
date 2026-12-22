@@ -6,6 +6,9 @@
 
 <SlidingBubble />
 
+@if (definition is not null)
+{
+
 <div class="relative z-10 h-screen h-[100dvh] w-full max-w-[1600px] mx-auto flex flex-col lg:flex-row items-stretch justify-between p-2 sm:p-3 lg:p-4 gap-2 sm:gap-3 lg:gap-4 overflow-hidden safe-top safe-bottom select-none">
     
     <!-- ======================================================== -->
@@ -20,8 +23,12 @@
                         Chain Reaction
                     </h2>
                     <p class="text-[11px] font-bold text-amber-400">
-                        Round @(currentRound) · Move #@(totalMoves)
+                        @MatchTitle · Round @(match?.Round ?? 1)
                     </p>
+                    @if (definition.TurnTarget > 0 && Human is not null)
+                    {
+                        <p class="text-[11px] font-semibold text-slate-400">Turn @Human.MovesMade · star target @definition.TurnTarget</p>
+                    }
                 </div>
 
                 <div class="flex items-center gap-1.5">
@@ -64,7 +71,7 @@
                         }
                         else
                         {
-                            <span>@(livePlayerList.IndexOf(CurrentPlayer) + 1)</span>
+                            <span>@(match!.Players.IndexOf(CurrentPlayer) + 1)</span>
                         }
                     </div>
                     <div class="min-w-0 flex-1">
@@ -89,9 +96,9 @@
             <div class="space-y-1.5 pt-1">
                 <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider px-1">Player Standings</span>
                 <div class="custom-scrollbar max-h-[38vh] xl:max-h-[44vh] overflow-y-auto space-y-1.5 pr-1">
-                    @for (int i = 0; i < initialPlayerList.Count; i++)
+                    @for (int i = 0; i < match?.Players.Count; i++)
                     {
-                        var p = initialPlayerList[i];
+                        var p = match.Players[i];
                         var isTurn = CurrentPlayer?.Name == p.Name;
                         var isDead = p.IsEliminated;
 
@@ -209,8 +216,8 @@
 
             <!-- Right: Round Info, Sound & Rules -->
             <div class="flex items-center gap-1">
-                <div class="px-2 py-0.5 rounded-full bg-slate-800/80 border border-slate-700/60 text-[10px] font-semibold text-slate-300 flex items-center gap-1 shadow-sm">
-                    <span class="text-amber-400">R@(currentRound)</span>
+                <div class="px-2 py-0.5 whitespace-nowrap shrink-0 rounded-full bg-slate-800/80 border border-slate-700/60 text-[10px] font-semibold text-slate-300 flex items-center gap-1 shadow-sm">
+                    <span class="text-amber-400">@(definition.Mode == MatchMode.Ladder ? $"Lv {definition.Level}" : $"R{match?.Round ?? 1}")</span>
                 </div>
 
                 <button type="button"
@@ -242,12 +249,12 @@
         </header>
 
         <!-- Mobile Player Strip -->
-        @if (initialPlayerList.Count > 0)
+        @if (match is not null)
         {
             <div class="w-full px-2 py-0.5 flex items-center justify-center gap-1.5 flex-wrap">
-                @for (int i = 0; i < initialPlayerList.Count; i++)
+                @for (int i = 0; i < match?.Players.Count; i++)
                 {
-                    var p = initialPlayerList[i];
+                    var p = match.Players[i];
                     var isTurn = CurrentPlayer?.Name == p.Name;
                     var isDead = p.IsEliminated;
 
@@ -280,31 +287,62 @@
     <!-- ======================================================== -->
     <!-- MAIN GAME ARENA (Centered, Responsive, Max Viewport Fit) -->
     <!-- ======================================================== -->
-    <main class="flex-1 min-h-0 min-w-0 flex items-center justify-center p-1 sm:p-2 lg:p-4 overflow-hidden select-none">
-        @if (gridOfCells is not null && gridOfCells.Count > 0 && CurrentPlayer is not null)
-        {
-            <div class="game-board inline-flex flex-col p-1.5 sm:p-2 rounded-2xl glass-card border border-slate-700/60 shadow-2xl transition-all duration-300 select-none @(CurrentPlayer.IsBot ? "pointer-events-none" : "")"
-                 style="box-shadow: 0 10px 40px -10px @CurrentPlayer.GlowColorFormed();">
-                @foreach (var rowItem in gridOfCells)
+    <main class="flex-1 min-h-0 min-w-0 flex flex-col gap-1 select-none">
+        <div id="arena" class="relative flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden @(InDanger ? "arena-danger" : "")">
+            @if (match is not null)
+            {
+                <div class="game-board inline-flex flex-col p-1.5 sm:p-2 rounded-2xl glass-card border border-slate-700/60 shadow-2xl select-none @(CurrentPlayer!.IsBot ? "pointer-events-none" : "")"
+                     style="box-shadow: 0 10px 40px -10px @CurrentPlayer.GlowColorFormed();">
+                    @foreach (var rowItem in match.Grid)
+                    {
+                        <div class="flex flex-row shrink-0">
+                            @foreach (var cell in rowItem)
+                            {
+                                <CellComponent cell="cell"
+                                               CurrentPlayerName="@(CurrentPlayer.IsBot ? string.Empty : CurrentPlayer.Name)"
+                                               IsHinted="cell == hintCell"
+                                               OnClick="@(() => UserClicked(cell))" />
+                            }
+                        </div>
+                    }
+                </div>
+
+                @if (calloutChain > 0)
                 {
-                    <div class="flex flex-row shrink-0">
-                        @foreach (var cell in rowItem)
-                        {
-                            <CellComponent cell="cell" 
-                                           CurrentPlayerName="@(CurrentPlayer.IsBot ? string.Empty : CurrentPlayer.Name)" 
-                                           OnClick="@(() => UserClicked(cell))" />
-                        }
+                    <div class="absolute inset-0 z-20 flex items-center justify-center pointer-events-none" aria-hidden="true">
+                        <span @key="calloutChain" class="chain-callout text-4xl sm:text-6xl font-black" style="font-family: 'Outfit', sans-serif; color: @(calloutChain >= 8 ? "#f43f5e" : calloutChain >= 5 ? "#fb923c" : "#fbbf24");">
+                            ×@calloutChain CHAIN!
+                        </span>
                     </div>
                 }
-            </div>
-        }
-        else
+            }
+            else
+            {
+                <p class="text-slate-400 font-semibold text-xs">Setting up the board…</p>
+            }
+        </div>
+
+        <!-- Tips, Undo and Hint -->
+        @if (Human is not null && !definition.IsCountedDaily || Tip is not null)
         {
-            <div class="flex flex-col items-center justify-center gap-3 text-center">
-                <div class="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center animate-spin">
-                    <span class="text-lg">🎲</span>
-                </div>
-                <p class="text-slate-400 font-semibold text-xs">Fitting Board to Screen…</p>
+            <div class="shrink-0 w-full max-w-xl mx-auto min-h-[44px] flex items-center justify-center gap-2 px-1">
+                @if (Tip is not null)
+                {
+                    <p class="flex-1 text-xs sm:text-sm font-semibold leading-snug @(InDanger ? "text-rose-300" : "text-slate-200")" role="status">@Tip</p>
+                }
+                @if (HelpAllowed)
+                {
+                    <button type="button" class="btn-subtle h-10 px-3.5 rounded-xl text-xs font-bold text-slate-200 disabled:opacity-40 active:scale-95 shrink-0"
+                            disabled="@(!CanUndo)" @onclick="Undo"
+                            title="Take back your last turn">
+                        ↩️ Undo@(HelpLabel(freeUndos))
+                    </button>
+                    <button type="button" class="btn-subtle h-10 px-3.5 rounded-xl text-xs font-bold text-slate-200 disabled:opacity-40 active:scale-95 shrink-0"
+                            disabled="@(!CanHint)" @onclick="Hint"
+                            title="Show a strong move">
+                        💡 Hint@(HelpLabel(freeHints))
+                    </button>
+                }
             </div>
         }
     </main>
@@ -327,7 +365,7 @@
     <Modal IsOpen="confirmLeaveOpen" IsOpenChanged="(v) => confirmLeaveOpen = v" Title="Leave Current Match?" CloseOnBackdrop="true">
         <ChildContent>
             <p class="text-sm text-slate-300">
-                Are you sure you want to abandon the current match and return to the main setup screen? Current game progress will be lost.
+                @(IsCountedDaily && Human is { MovesMade: > 0 } ? "This uses up today's Daily Challenge attempt. You can still practise it afterwards." : "This match will not be saved.")
             </p>
         </ChildContent>
         <Footer>
@@ -353,7 +391,7 @@
     <Modal IsOpen="confirmRestartOpen" IsOpenChanged="(v) => confirmRestartOpen = v" Title="Restart Match?" CloseOnBackdrop="true">
         <ChildContent>
             <p class="text-sm text-slate-300">
-                Restart the match from the beginning with the same players and board settings?
+                @(IsCountedDaily && Human is { MovesMade: > 0 } ? "This uses up today's Daily Challenge attempt. You can still practise it afterwards." : "Start again with the same players and board?")
             </p>
         </ChildContent>
         <Footer>
@@ -373,99 +411,16 @@
     </Modal>
 }
 
-<!-- Victory / Game Over Modal -->
-@if (dialogShown && livePlayerList.Count > 0)
+<!-- Result -->
+@if (outcome is not null)
 {
-    var winner = livePlayerList[0];
-    <Modal IsOpen="dialogShown" IsOpenChanged="(v) => dialogShown = v" Title="🏆 Match Over!" CloseOnBackdrop="false">
-        <ChildContent>
-            <div class="space-y-4 text-center">
-                <!-- Winner Showcase -->
-                <div class="p-4 sm:p-5 rounded-3xl border shadow-xl flex flex-col items-center gap-3 animate-scale-in"
-                     style="background: @winner.ColorFormed(); border-color: @winner.DarkerBorderColor; color: @winner.ContrastTextColor;">
-                    <div class="w-16 h-16 rounded-full bg-white/20 border-2 border-white/80 shadow-lg flex items-center justify-center text-3xl animate-bounce">
-                        @(winner.IsBot ? "🤖" : "👑")
-                    </div>
-                    <div>
-                        <span class="text-xs uppercase font-black tracking-widest opacity-80">
-                            @(winner.IsBot ? "AI BOT VICTORY" : "MATCH WINNER")
-                        </span>
-                        <h3 class="text-2xl sm:text-3xl font-black tracking-tight mt-0.5">
-                            @winner.Name
-                        </h3>
-                        <p class="text-xs font-semibold opacity-90 mt-1">
-                            @if (winner.IsBot)
-                            {
-                                <span>The @winner.BotDifficulty AI conquered the arena with @winner.CellCount cells!</span>
-                            }
-                            else
-                            {
-                                <span>Dominated the arena with @winner.CellCount cells!</span>
-                            }
-                        </p>
-                    </div>
-                </div>
-
-                <!-- Final Standings -->
-                <div class="space-y-2 text-left">
-                    <span class="text-xs font-bold text-slate-400 uppercase tracking-wider px-1">Final Standings</span>
-                    <div class="space-y-1.5 max-h-[30vh] overflow-y-auto custom-scrollbar pr-1">
-                        <!-- Winner 1st -->
-                        <div class="p-2.5 rounded-xl bg-amber-500/20 border border-amber-400/50 flex items-center justify-between text-xs font-bold text-white">
-                            <div class="flex items-center gap-2">
-                                <span class="w-5 text-amber-400 font-black">#1</span>
-                                <div class="w-4 h-4 rounded-full border border-white/60 flex items-center justify-center text-[9px]" style="background: @winner.ColorFormed();">
-                                    @if (winner.IsBot) { <span>🤖</span> }
-                                </div>
-                                <span>@winner.Name</span>
-                                @if (winner.IsBot)
-                                {
-                                    <span class="text-[9px] font-bold px-1 rounded bg-slate-800 text-slate-400">@winner.BotDifficulty</span>
-                                }
-                            </div>
-                            <span class="text-amber-300">Winner @(winner.IsBot ? "🤖" : "👑")</span>
-                        </div>
-
-                        <!-- Other Players -->
-                        @{
-                            var rank = 2;
-                            var eliminatedOrdered = lostPlayers.OrderByDescending(x => x.Value.Item3).ToList();
-                            foreach (var lp in eliminatedOrdered)
-                            {
-                                if (lp.Key != winner.Name)
-                                {
-                                    var origPlayer = initialPlayerList.FirstOrDefault(p => p.Name == lp.Key);
-                                    <div class="p-2 rounded-xl bg-slate-800/40 border border-slate-700/50 flex items-center justify-between text-xs text-slate-300">
-                                        <div class="flex items-center gap-2">
-                                            <span class="w-5 text-slate-500 font-bold">#@rank</span>
-                                            <div class="w-3.5 h-3.5 rounded-full border border-white/40 flex items-center justify-center text-[7px]" style="background: @lp.Value.Item2;">
-                                                @if (origPlayer?.IsBot == true) { <span>🤖</span> }
-                                            </div>
-                                            <span>@lp.Key</span>
-                                        </div>
-                                        <span class="text-slate-500 text-[11px]">Eliminated</span>
-                                    </div>
-                                    rank++;
-                                }
-                            }
-                        }
-                    </div>
-                </div>
-            </div>
-        </ChildContent>
-        <Footer>
-            <div class="flex flex-col sm:flex-row gap-2 sm:justify-end w-full">
-                <button type="button"
-                        class="px-4 py-2.5 rounded-xl btn-subtle text-slate-300 font-bold text-xs hover:text-white"
-                        @onclick="GoHome">
-                    Exit to Setup
-                </button>
-                <button type="button"
-                        class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-slate-950 font-black text-xs shadow-lg shadow-amber-500/25"
-                        @onclick="RestartMatch">
-                    Play Again 🔄
-                </button>
-            </div>
-        </Footer>
-    </Modal>
+    <MatchResult Outcome="outcome"
+                 Busy="switching || waitingForReward"
+                 RewardReady="Ads.RewardReady"
+                 OnNextLevel="NextLevel"
+                 OnPlayAgain="PlayAgain"
+                 OnRewind="Rewind"
+                 OnWatch="WatchBots"
+                 OnHome="GoHome" />
+}
 }

@@ -1,0 +1,157 @@
+@namespace ChainReaction.Components
+@inject IJSRuntime JS
+@inject AdService Ads
+
+<Modal IsOpen="true" Title="@Heading" CloseOnBackdrop="false" ShowClose="false">
+    <ChildContent>
+        <div class="space-y-4 text-center">
+            @if (Outcome.Definition.Mode == MatchMode.Ladder && Won)
+            {
+                <div class="flex items-end justify-center gap-2" role="img" aria-label="@Outcome.Stars of 3 stars">
+                    @for (int i = 0; i < 3; i++)
+                    {
+                        <span class="star-pop @(i == 1 ? "text-6xl" : "text-5xl") @(i < Outcome.Stars ? "" : "grayscale opacity-25")"
+                              style="animation-delay: @(150 + i * 180)ms">⭐</span>
+                    }
+                </div>
+                <ul class="text-left text-xs sm:text-sm space-y-1.5 max-w-xs mx-auto">
+                    @StarLine(true, "Win the level")
+                    @StarLine(Outcome.Turns <= Outcome.Definition.TurnTarget, $"Win within {Outcome.Definition.TurnTarget} turns (you took {Outcome.Turns})")
+                    @StarLine(!Outcome.UsedHelp, "No Undo, Hint or Rewind")
+                </ul>
+            }
+            else
+            {
+                <div class="p-4 rounded-3xl border shadow-xl flex flex-col items-center gap-2 animate-scale-in"
+                     style="background: @Outcome.Winner.ColorFormed(); border-color: @Outcome.Winner.DarkerBorderColor; color: @Outcome.Winner.ContrastTextColor;">
+                    <span class="text-4xl">@(Outcome.Winner.IsBot ? "🤖" : "👑")</span>
+                    <h3 class="text-2xl font-black tracking-tight">@Outcome.Winner.Name</h3>
+                    <p class="text-xs font-semibold opacity-90">
+                        @(Outcome.MatchFinished ? "Won" : "Leading") with @Cells(Outcome.Winner)
+                    </p>
+                </div>
+            }
+
+            <div class="grid @(Outcome.Definition.Mode == MatchMode.Daily ? "grid-cols-3" : "grid-cols-2") gap-2 text-center">
+                <div class="p-2.5 rounded-2xl bg-slate-800/60 border border-slate-700/60">
+                    <p class="text-xl font-black text-white">@Outcome.Turns</p>
+                    <p class="text-[11px] text-slate-400">@(Outcome.HumanWon is null ? "moves in total" : "your turns")</p>
+                </div>
+                <div class="p-2.5 rounded-2xl bg-slate-800/60 border @(Outcome.NewBestChain ? "border-amber-400" : "border-slate-700/60")">
+                    <p class="text-xl font-black text-white">×@Outcome.BiggestChain</p>
+                    <p class="text-[11px] @(Outcome.NewBestChain ? "text-amber-300 font-bold" : "text-slate-400")">@(Outcome.NewBestChain ? "new best chain!" : "longest chain")</p>
+                </div>
+                @if (Outcome.Definition.Mode == MatchMode.Daily)
+                {
+                    <div class="p-2.5 rounded-2xl bg-slate-800/60 border border-slate-700/60">
+                        <p class="text-xl font-black text-white">🔥 @Outcome.DailyStreak</p>
+                        <p class="text-[11px] text-slate-400">day streak</p>
+                    </div>
+                }
+            </div>
+
+            @if (Outcome.Standings.Count > 2)
+            {
+                <ol class="space-y-1.5 max-h-[24vh] overflow-y-auto custom-scrollbar pr-1 text-left">
+                    @for (int i = 0; i < Outcome.Standings.Count; i++)
+                    {
+                        var p = Outcome.Standings[i];
+                        <li class="p-2 rounded-xl bg-slate-800/40 border border-slate-700/50 flex items-center gap-2 text-xs text-slate-200">
+                            <span class="w-5 text-slate-400 font-bold">#@(i + 1)</span>
+                            <span class="w-3.5 h-3.5 rounded-full border border-white/40" style="background: @p.ColorFormed();"></span>
+                            <span class="font-semibold">@p.Name</span>
+                            <span class="ml-auto text-slate-400">@(p.IsEliminated ? "Out" : Cells(p))</span>
+                        </li>
+                    }
+                </ol>
+            }
+        </div>
+    </ChildContent>
+    <Footer>
+        <div class="space-y-2">
+            @if (Outcome.CanRewind && RewardReady)
+            {
+                <button type="button" disabled="@Busy" @onclick="OnRewind"
+                        class="w-full py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-sm disabled:opacity-50">
+                    ⏪ Rewind 3 turns <span class="font-semibold opacity-80">· watch an ad</span>
+                </button>
+            }
+
+            <button type="button" disabled="@Busy" @onclick="Primary.Action"
+                    class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-slate-950 font-black text-base shadow-lg shadow-amber-500/25 disabled:opacity-50">
+                @Primary.Label
+            </button>
+
+            <div class="flex gap-2">
+                <button type="button" disabled="@Busy" @onclick="OnHome" class="flex-1 py-2.5 rounded-xl btn-subtle text-slate-300 font-bold text-xs">Home</button>
+                @if (Outcome.Definition.IsCountedDaily)
+                {
+                    <button type="button" @onclick="Share" class="flex-1 py-2.5 rounded-xl btn-subtle text-slate-200 font-bold text-xs">@shareLabel</button>
+                }
+                @if (Secondary is { } secondary)
+                {
+                    <button type="button" disabled="@Busy" @onclick="secondary.Action" class="flex-1 py-2.5 rounded-xl btn-subtle text-slate-300 font-bold text-xs">@secondary.Label</button>
+                }
+                @if (Outcome.HumanWon == false && !Outcome.MatchFinished)
+                {
+                    <button type="button" disabled="@Busy" @onclick="OnWatch" class="flex-1 py-2.5 rounded-xl btn-subtle text-slate-300 font-bold text-xs">Watch finish</button>
+                }
+            </div>
+        </div>
+    </Footer>
+</Modal>
+
+@code {
+    [Parameter, EditorRequired] public MatchOutcome Outcome { get; set; } = null!;
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public bool RewardReady { get; set; }
+    [Parameter] public EventCallback OnNextLevel { get; set; }
+    [Parameter] public EventCallback OnPlayAgain { get; set; }
+    [Parameter] public EventCallback OnRewind { get; set; }
+    [Parameter] public EventCallback OnWatch { get; set; }
+    [Parameter] public EventCallback OnHome { get; set; }
+
+    private string shareLabel = "📤 Share";
+
+    private static string Cells(Player p) => p.CellCount == 1 ? "1 cell" : $"{p.CellCount} cells";
+    private bool Won => Outcome.HumanWon == true;
+    private bool HasNextLevel => Outcome.Definition.Level < LevelCatalog.All.Count;
+
+    private string Heading => (Outcome.Definition.Mode, Outcome.HumanWon) switch
+    {
+        (MatchMode.Ladder, true) when !HasNextLevel => "👑 You finished every level!",
+        (MatchMode.Ladder, true) => $"🎉 Level {Outcome.Definition.Level} complete!",
+        (MatchMode.Ladder, false) => $"Level {Outcome.Definition.Level}: not this time",
+        (MatchMode.Daily, true) => "🎉 Daily Challenge won!",
+        (_, true) => "🎉 You win!",
+        (_, false) => "Knocked out!",
+        _ => "🏆 Match over!"
+    };
+
+    private (string Label, EventCallback Action) Primary => Outcome.Definition.Mode switch
+    {
+        MatchMode.Ladder when Won && HasNextLevel => ("Next Level →", OnNextLevel),
+        MatchMode.Ladder when !Won => ("Try Again", OnPlayAgain),
+        MatchMode.Daily => ("Play Levels →", OnNextLevel),
+        _ => ("Play Again", OnPlayAgain)
+    };
+
+    private (string Label, EventCallback Action)? Secondary => Outcome.Definition.Mode switch
+    {
+        MatchMode.Ladder when Won && HasNextLevel && Outcome.Stars < 3 => ("Replay for ⭐", OnPlayAgain),
+        MatchMode.Daily => ("Practise again", OnPlayAgain),
+        _ => null
+    };
+
+    private RenderFragment StarLine(bool earned, string text) => @<li class="flex gap-2 @(earned ? "text-slate-100" : "text-slate-500")">
+        <span>@(earned ? "✅" : "▫️")</span><span>@text</span>
+    </li>;
+
+    private async Task Share()
+    {
+        var result = new DailyResult(Outcome.Definition.Date!.Value, Won, Outcome.Turns, Outcome.BiggestChain);
+        var how = await JS.InvokeAsync<string>("blazorFunctions.ShareText", DailyChallenge.ShareText(result, Outcome.DailyStreak));
+        shareLabel = how switch { "copied" => "✅ Copied", "shared" => "✅ Shared", "failed" => "Couldn't share", _ => shareLabel };
+        await Ads.TrackAsync("daily_share", "how", how);
+    }
+}

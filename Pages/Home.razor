@@ -44,46 +44,85 @@
     </Modal>
 }
 
-<main class="relative z-10 min-h-screen min-h-[100dvh] w-full max-w-full flex flex-col justify-between p-3 sm:p-5 md:p-6 overflow-x-hidden safe-bottom safe-top">
-    
-    <!-- Top Header Bar -->
-    <div class="w-full max-w-2xl mx-auto flex items-center justify-between gap-3 shrink-0">
-        <div>
+<main class="relative z-10 w-full max-w-2xl mx-auto min-h-[100dvh] flex flex-col gap-3 sm:gap-4 p-3 sm:p-5 safe-bottom safe-top">
+
+    <!-- Header -->
+    <div class="flex items-center justify-between gap-3">
+        <div class="shrink-0">
             <h1 class="text-2xl sm:text-3xl font-black tracking-tight text-white leading-tight" style="font-family: 'Outfit', sans-serif;">
                 Chain Reaction
             </h1>
             <p class="text-xs text-amber-400/90 font-bold tracking-wide">
-                Single Player vs AI · Strategic Multiplayer
+                ⭐ @Data.TotalStars / @(LevelCatalog.All.Count * 3)@(Data.BiggestChain > 0 ? $" · best chain ×{Data.BiggestChain}" : "")
             </p>
         </div>
-
-        <HelpButton />
+        <HelpButton OnAdsChanged="StateHasChanged" />
     </div>
 
-    <!-- Main Configuration Card -->
-    <div class="w-full max-w-2xl mx-auto my-2 sm:my-3 flex-1 flex flex-col justify-center min-h-0">
-        <div class="glass-card rounded-3xl p-4 sm:p-5 md:p-6 space-y-3.5 flex flex-col min-h-0">
-            
-            <!-- Online Game Promotion Banner -->
-            <a href="https://chainreaction.codefrydev.in/"
-               target="_blank"
-               rel="noopener noreferrer"
-               class="group flex items-center justify-between p-2.5 sm:p-3 rounded-2xl bg-slate-800/40 border border-slate-700/60 hover:border-amber-500/40 shadow-sm transition-all hover:bg-slate-800/70 shrink-0">
-                <div class="flex items-center gap-3 min-w-0">
-                    <span class="text-xl shrink-0 group-hover:scale-110 transition-transform">🌐</span>
-                    <div class="min-w-0">
-                        <p class="text-xs sm:text-sm font-bold text-slate-200 group-hover:text-amber-400 transition-colors flex items-center gap-1.5">
-                            <span>Play Online with Remote Friends</span>
-                            <span class="text-[10px] px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 uppercase tracking-wider font-semibold border border-amber-500/30">Web</span>
-                        </p>
-                        <p class="text-[11px] text-slate-400 truncate">Play across phones, tablets & laptops</p>
-                    </div>
-                </div>
-                <svg class="w-4 h-4 text-slate-400 group-hover:text-amber-400 group-hover:translate-x-1 transition-all shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7" />
-                </svg>
-            </a>
+    <!-- 1. Levels -->
+    <section class="glass-card rounded-3xl p-4 sm:p-5 space-y-3">
+        <button type="button" @onclick="() => PlayLevel(CurrentLevel.Number)"
+                class="game-btn w-full py-4 px-5 rounded-2xl bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 text-slate-950 font-black shadow-xl shadow-amber-500/25 border border-amber-300/50 flex items-center justify-between gap-3 text-left"
+                style="font-family: 'Outfit', sans-serif;">
+            <span class="min-w-0">
+                <span class="block text-xl leading-tight">@PlayLabel</span>
+                <span class="block text-xs font-bold opacity-75">@Describe(CurrentLevel)</span>
+            </span>
+            <span class="text-2xl" aria-hidden="true">▶</span>
+        </button>
 
+        <button type="button" class="w-full text-xs font-bold text-slate-300 hover:text-white flex items-center justify-center gap-1.5 py-1.5"
+                aria-expanded="@showLevels" @onclick="() => showLevels = !showLevels">
+            @(showLevels ? "Hide levels ▲" : "All levels ▼")
+        </button>
+
+        @if (showLevels)
+        {
+            <div class="grid grid-cols-5 sm:grid-cols-6 gap-2">
+                @foreach (var level in LevelCatalog.All)
+                {
+                    var locked = level.Number > Data.UnlockedLevel;
+                    var stars = Data.Stars.GetValueOrDefault(level.Number);
+                    <button type="button" disabled="@locked" @onclick="() => PlayLevel(level.Number)"
+                            title="@Describe(level)"
+                            aria-label="@($"Level {level.Number}, {(locked ? "locked" : $"{stars} of 3 stars")}")"
+                            class="py-2 rounded-xl border flex flex-col items-center justify-center font-black text-sm transition-all disabled:opacity-35 @(level.IsBoss ? "border-rose-500/60 bg-rose-950/40 text-rose-200" : "border-slate-700/60 bg-slate-800/60 text-slate-100")">
+                        <span>@(locked ? "🔒" : level.Number.ToString())</span>
+                        <span class="text-[9px] leading-none tracking-tighter @(stars == 0 ? "opacity-30 grayscale" : "")">@(string.Concat(Enumerable.Repeat("⭐", Math.Max(1, stars))))</span>
+                    </button>
+                }
+            </div>
+        }
+    </section>
+
+    <!-- 2. Daily -->
+    <button type="button" @onclick="PlayDaily"
+            class="glass-card rounded-3xl p-4 flex items-center gap-3 text-left hover:border-indigo-400/50 transition-colors">
+        <span class="text-3xl" aria-hidden="true">📅</span>
+        <span class="flex-1 min-w-0">
+            <span class="block text-base font-black text-white">Daily Challenge</span>
+            <span class="block text-xs text-slate-400">@DailyStatus</span>
+        </span>
+        @if (Streak > 0)
+        {
+            <span class="px-2.5 py-1 rounded-full bg-orange-500/20 border border-orange-500/40 text-orange-300 text-xs font-black">🔥 @Streak</span>
+        }
+    </button>
+
+    <!-- 3. Custom -->
+    <section class="glass-card rounded-3xl">
+        <button type="button" class="w-full p-4 flex items-center gap-3 text-left" aria-expanded="@showCustom" @onclick="() => showCustom = !showCustom">
+            <span class="text-3xl" aria-hidden="true">🎮</span>
+            <span class="flex-1 min-w-0">
+                <span class="block text-base font-black text-white">Custom Match</span>
+                <span class="block text-xs text-slate-400">Pass & Play with friends, or set up your own bots and board</span>
+            </span>
+            <span class="text-slate-400 text-xs">@(showCustom ? "▲" : "▼")</span>
+        </button>
+
+        @if (showCustom)
+        {
+            <div class="px-4 pb-4 sm:px-5 sm:pb-5 space-y-3.5">
             <!-- Game Mode Selector (Vs Bot / Pass & Play) -->
             <div class="space-y-1.5 shrink-0">
                 <div class="flex items-center justify-between">
@@ -380,11 +419,6 @@
                 </div>
             }
 
-        </div>
-    </div>
-
-    <!-- Bottom Action Bar -->
-    <div class="w-full max-w-2xl mx-auto shrink-0 pt-1">
         <button type="button"
                 class="game-btn w-full py-3.5 sm:py-4 rounded-2xl bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 hover:from-amber-400 hover:to-amber-300 text-slate-950 font-black text-base sm:text-lg tracking-wide shadow-xl shadow-amber-500/25 border border-amber-300/50 flex items-center justify-center gap-2.5 transition-all"
                 @onclick="StartGame"
@@ -394,6 +428,47 @@
             </svg>
             <span>@GetStartButtonText()</span>
         </button>
-    </div>
+            </div>
+        }
+    </section>
+
+            <!-- Online Game Promotion Banner -->
+            <a href="https://chainreaction.codefrydev.in/"
+               target="_blank"
+               rel="noopener noreferrer"
+               class="group flex items-center justify-between p-2.5 sm:p-3 rounded-2xl bg-slate-800/40 border border-slate-700/60 hover:border-amber-500/40 shadow-sm transition-all hover:bg-slate-800/70 shrink-0">
+                <div class="flex items-center gap-3 min-w-0">
+                    <span class="text-xl shrink-0 group-hover:scale-110 transition-transform">🌐</span>
+                    <div class="min-w-0">
+                        <p class="text-xs sm:text-sm font-bold text-slate-200 group-hover:text-amber-400 transition-colors flex items-center gap-1.5">
+                            <span>Play Online with Remote Friends</span>
+                            <span class="text-[10px] px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 uppercase tracking-wider font-semibold border border-amber-500/30">Web</span>
+                        </p>
+                        <p class="text-[11px] text-slate-400 truncate">Play across phones, tablets & laptops</p>
+                    </div>
+                </div>
+                <svg class="w-4 h-4 text-slate-400 group-hover:text-amber-400 group-hover:translate-x-1 transition-all shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7" />
+                </svg>
+            </a>
+
+    <!-- How to play -->
+    <section class="glass-card rounded-3xl p-4 sm:p-6 space-y-3 text-sm text-slate-300 leading-relaxed">
+        <h2 class="text-lg font-black text-white">How to win at Chain Reaction</h2>
+        <p>Take turns placing one orb at a time, on an empty cell or one you already own. When a cell holds more than it can carry, it bursts: every neighbouring cell gets an orb and becomes yours. One burst can set off the next, and a single move can turn a losing board around.</p>
+        <ul class="space-y-2 list-disc pl-5">
+            <li><strong class="text-slate-100">Start in the corners.</strong> They burst on their 2nd orb and only two cells can attack them.</li>
+            <li><strong class="text-slate-100">Count before you place.</strong> Edges burst on the 3rd orb, middle cells on the 4th.</li>
+            <li><strong class="text-slate-100">Stay away from full enemy cells.</strong> Anything beside a glowing enemy cell can be taken next turn.</li>
+            <li><strong class="text-slate-100">Burst first.</strong> When two full cells face each other, whoever moves first takes both.</li>
+            <li><strong class="text-slate-100">Build groups.</strong> Several full cells side by side make the longest chains.</li>
+        </ul>
+    </section>
+
+    <!-- The only display ad in the game: far below the buttons, never near a board -->
+    @if (!Data.AdsOff)
+    {
+        <DisplayAd Slot="@AdService.HomeDisplaySlot" />
+    }
 
 </main>

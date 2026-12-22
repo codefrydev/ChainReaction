@@ -1,5 +1,5 @@
-using ChainReaction.Components;
 using ChainReaction.Model;
+using ChainReaction.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 
@@ -7,619 +7,458 @@ namespace ChainReaction.Pages;
 
 public partial class Index : IAsyncDisposable
 {
+    private const int RewindTurns = 3;
+    private const int SnapshotsKept = 12;
+    private const int LossesForExtraHint = 3;
+    private const int CalloutFromWave = 3;
+
     [Inject] protected IJSRuntime JSRuntime { get; set; } = null!;
     [Inject] public NavigationManager NavigationManager { get; set; } = null!;
+    [Inject] private GameSession Session { get; set; } = null!;
+    [Inject] private ProgressService Progress { get; set; } = null!;
+    [Inject] private AdService Ads { get; set; } = null!;
+    [Inject] private TimeProvider Clock { get; set; } = null!;
 
-    private bool busy = false;
-    private bool isBotThinking = false;
-    private CancellationTokenSource? botCts;
+    private MatchDefinition definition = null!;
+    private MatchState? match;
 
-    private int currentPlayerIndex = 0;
-    private int column = 6;
-    private int row = 9;
-    private WindowSize? windowSize;
+    // Every new match, undo or exit bumps this. Animations left over from before see the change and stop.
+    private int matchId;
+
+    private bool busy;
+    private bool isBotThinking;
+    private bool watching;      // the player is out and chose to watch the bots finish
+    private bool switching;     // moving to the next match, possibly through an ad
+    private bool waitingForReward;
+
+    private readonly List<GameSnapshot> snapshots = [];
+    private int freeUndos;
+    private int freeHints;
+    private bool usedHelp;
+    private bool usedRewind;
+    private Cell? hintCell;
+
+    private int calloutChain;
+    private long startedAt;
+    private TimeSpan matchLength;
+    private MatchOutcome? outcome;
+    private bool recorded;
+
+    private WindowSize? arena;
     private DotNetObjectReference<Index>? dotNetRef;
 
-    private List<List<Cell>> gridOfCells = [];
-    private List<Player> livePlayerList = [];
-    private List<Player> initialPlayerList = [];
+    private bool confirmLeaveOpen;
+    private bool confirmRestartOpen;
+    private bool helpOpen;
 
-    // Scoring & Stats
-    private int totalMoves = 0;
-    private int currentRound = 1;
-    private int lostPeriodForPlayerIndexingInLeaderboard = 0;
-    private bool allPlayerPlayed = false;
-    private readonly HashSet<string> allPlayerPlayedList = [];
-    private readonly Dictionary<string, (DateTime Date, string color, int Period, int MaxCells)> lostPlayers = [];
-    public Dictionary<string, (DateTime Date, string color, int Period, int MaxCells)> ScoreLeaderWithTime => lostPlayers;
+    private Player? CurrentPlayer => match?.Current;
+    private Player? Human => match?.SoloHuman;
+    private bool IsCountedDaily => definition is { IsCountedDaily: true } && !recorded;
 
-    private bool dialogShown = false;
-    private bool confirmLeaveOpen = false;
-    private bool confirmRestartOpen = false;
-    private bool helpOpen = false;
+    /// <summary>Undo, Hint and Rewind are for solo games. The counted Daily is the same test for everyone.</summary>
+    private bool HelpAllowed => Human is { IsEliminated: false } && !definition.IsCountedDaily;
 
-    public Player? CurrentPlayer => (livePlayerList.Count > 0 && currentPlayerIndex < livePlayerList.Count) 
-        ? livePlayerList[currentPlayerIndex] 
-        : null;
+    private bool HumanCanAct =>
+        !busy && !waitingForReward && !switching && outcome is null && !Ads.IsShowing && CurrentPlayer is { IsBot: false };
 
-    public async Task UserClicked(Cell cell)
+    private bool InDanger =>
+        match is { EveryonePlayed: true, Round: > 3 } && Human is { IsEliminated: false, CellCount: <= 2 };
+
+    private string MatchTitle => definition.Mode switch
     {
-        // Humans cannot click when busy, when bot is thinking, or when it is a bot's turn
-        if (busy || isBotThinking || CurrentPlayer is null || CurrentPlayer.IsBot) return;
+        MatchMode.Ladder when definition.BossName is not null => $"Level {definition.Level} · Boss: {definition.BossName}",
+        MatchMode.Ladder => $"Level {definition.Level}",
+        MatchMode.Daily => definition.IsCountedDaily ? "Daily Challenge" : "Daily practice",
+        _ => Human is not null ? "Custom Match" : "Pass & Play"
+    };
 
-        // Validation: player can only click on empty cells or cells they own
-        if (cell.IsAvailableFor(CurrentPlayer.Name))
-        {
-            await ExecuteMove(cell);
-        }
-    }
-
-    private async Task ExecuteMove(Cell cell)
+    private string? Tip
     {
-        if (CurrentPlayer is null || !cell.IsAvailableFor(CurrentPlayer.Name)) return;
-
-        busy = true;
-        isBotThinking = false;
-        totalMoves++;
-
-        // Play orb placement pop sound
-        if (Config.Dhwani)
+        get
         {
-            try
+            if (watching) return "You're out. Watching the bots finish…";
+            if (InDanger) return "⚠️ Danger! You're almost out of cells.";
+            if (definition is not { Mode: MatchMode.Ladder, Level: 1 } || Human is null) return null;
+            return Human.MovesMade switch
             {
-                double pitch = 0.9 + (currentPlayerIndex * 0.1);
-                _ = JSRuntime.InvokeVoidAsync("blazorFunctions.PlayPop", pitch);
-            }
-            catch {}
-        }
-
-        AllPlayerValidation();
-
-        // Execute placement and chain reactions
-        int chainReactionCount = 0;
-        await PlaceOrbAndResolve(cell, chainReactionCount);
-
-        // Update stats
-        UpdatePlayerStats();
-
-        if (allPlayerPlayed)
-        {
-            CalculateScore();
-            if (livePlayerList.Count == 1)
-            {
-                await Task.Delay(400);
-                ShowLeaderBoard();
-                busy = false;
-                StateHasChanged();
-                return;
-            }
-        }
-
-        // Next player turn
-        if (livePlayerList.Count > 0)
-        {
-            currentPlayerIndex = (currentPlayerIndex + 1) % livePlayerList.Count;
-            if (currentPlayerIndex == 0)
-            {
-                currentRound++;
-            }
-
-            var nextPlayer = livePlayerList[currentPlayerIndex];
-            Config.CurrentUserColor = nextPlayer.ColorFormed();
-            Config.HoverColor = nextPlayer.HoverColorFormed();
-        }
-
-        busy = false;
-        StateHasChanged();
-
-        // If next player is a Bot, trigger AI turn
-        if (CurrentPlayer is not null && CurrentPlayer.IsBot && !dialogShown && livePlayerList.Count > 1)
-        {
-            _ = CheckAndTriggerBotTurn();
-        }
-    }
-
-    private async Task CheckAndTriggerBotTurn()
-    {
-        if (CurrentPlayer is null || !CurrentPlayer.IsBot || dialogShown || livePlayerList.Count <= 1)
-            return;
-
-        busy = true;
-        isBotThinking = true;
-        StateHasChanged();
-
-        botCts?.Cancel();
-        botCts?.Dispose();
-        botCts = new CancellationTokenSource();
-        var token = botCts.Token;
-
-        try
-        {
-            int thinkingDelay = Config.GameSpeed switch
-            {
-                "Fast" => 240,
-                "Dramatic" => 750,
-                _ => 450
+                0 => "👆 Tap any cell to place an orb. Corners fill up fastest.",
+                1 => "Add orbs to your own cells. A corner bursts on its 2nd orb, an edge on its 3rd.",
+                2 or 3 => "💥 Bursting cells capture the orbs around them.",
+                4 or 5 => "🏆 Capture every enemy orb to win!",
+                _ => null
             };
-
-            await Task.Delay(thinkingDelay, token);
-
-            if (token.IsCancellationRequested || dialogShown || CurrentPlayer is null || !CurrentPlayer.IsBot)
-            {
-                isBotThinking = false;
-                busy = false;
-                StateHasChanged();
-                return;
-            }
-
-            var bestCell = BotEngine.FindBestMove(gridOfCells, row, column, CurrentPlayer, initialPlayerList, CurrentPlayer.BotDifficulty);
-            if (bestCell is not null)
-            {
-                await ExecuteMove(bestCell);
-            }
-            else
-            {
-                // Fallback: select first valid available cell
-                for (int r = 0; r < row; r++)
-                {
-                    for (int c = 0; c < column; c++)
-                    {
-                        var cell = gridOfCells[r][c];
-                        if (cell.IsAvailableFor(CurrentPlayer.Name))
-                        {
-                            await ExecuteMove(cell);
-                            return;
-                        }
-                    }
-                }
-                busy = false;
-                isBotThinking = false;
-                StateHasChanged();
-            }
-        }
-        catch (TaskCanceledException)
-        {
-            isBotThinking = false;
-            busy = false;
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Bot turn error: {ex.Message}");
-            isBotThinking = false;
-            busy = false;
-            StateHasChanged();
         }
     }
 
-    private async Task PlaceOrbAndResolve(Cell initialCell, int chainLevel)
+    #region Lifecycle
+    protected override void OnInitialized()
     {
-        var player = CurrentPlayer;
-        if (player is null) return;
-
-        initialCell.CurrentCount++;
-        initialCell.Name = player.Name;
-        initialCell.Color = player.ColorFormed();
-
-        // Check if any cell in grid exceeds its capacity
-        Queue<(int X, int Y)> explosionQueue = new();
-        if (initialCell.CurrentCount > initialCell.Capacity)
+        if (Session.Match is null)
         {
-            explosionQueue.Enqueue((initialCell.X, initialCell.Y));
+            NavigationManager.NavigateTo("", replace: true); // opened directly or reloaded
+            return;
         }
-
-        int comboStep = 1;
-        while (explosionQueue.Count > 0)
-        {
-            int waveSize = explosionQueue.Count;
-            List<(int X, int Y)> nextOrbs = new();
-
-            // Trigger feedback for explosion wave
-            if (Config.Kampan || Config.Dhwani)
-            {
-                _ = Feedback(comboStep);
-            }
-
-            for (int w = 0; w < waveSize; w++)
-            {
-                var (cx, cy) = explosionQueue.Dequeue();
-                var cell = gridOfCells[cx][cy];
-                if (cell.CurrentCount <= cell.Capacity) continue;
-
-                cell.CurrentCount = 0;
-                cell.Name = string.Empty;
-                cell.Color = string.Empty;
-
-                var neighbors = new (int X, int Y)[]
-                {
-                    (cx - 1, cy),
-                    (cx + 1, cy),
-                    (cx, cy - 1),
-                    (cx, cy + 1)
-                };
-
-                foreach (var (nx, ny) in neighbors)
-                {
-                    if (nx >= 0 && nx < row && ny >= 0 && ny < column)
-                    {
-                        nextOrbs.Add((nx, ny));
-                    }
-                }
-            }
-
-            // Distribute orbs to neighbors
-            foreach (var (nx, ny) in nextOrbs)
-            {
-                var target = gridOfCells[nx][ny];
-                target.CurrentCount++;
-                target.Name = player.Name;
-                target.Color = player.ColorFormed();
-
-                if (target.CurrentCount > target.Capacity && !explosionQueue.Contains((nx, ny)))
-                {
-                    explosionQueue.Enqueue((nx, ny));
-                }
-            }
-
-            comboStep++;
-            StateHasChanged();
-            await Task.Delay(Config.DelayTimeInMilliSecond);
-
-            // Mid-chain victory check
-            if (allPlayerPlayed && !IsMoreThanOnePlayerAlive())
-            {
-                break;
-            }
-        }
+        definition = Session.Match;
+        Ads.Changed += OnAdsChanged;
     }
 
-    private void UpdatePlayerStats()
-    {
-        foreach (var p in initialPlayerList)
-        {
-            p.CellCount = 0;
-            p.OrbCount = 0;
-        }
-
-        for (int i = 0; i < row; i++)
-        {
-            for (int j = 0; j < column; j++)
-            {
-                var cell = gridOfCells[i][j];
-                if (!string.IsNullOrEmpty(cell.Name) && cell.CurrentCount > 0)
-                {
-                    var p = initialPlayerList.FirstOrDefault(x => x.Name == cell.Name);
-                    if (p is not null)
-                    {
-                        p.CellCount++;
-                        p.OrbCount += cell.CurrentCount;
-                    }
-                }
-            }
-        }
-    }
-
-    #region Score Logic
-    private void AllPlayerValidation()
-    {
-        if (!allPlayerPlayed && CurrentPlayer is not null)
-        {
-            allPlayerPlayedList.Add(CurrentPlayer.Name);
-            allPlayerPlayed = (allPlayerPlayedList.Count == initialPlayerList.Count);
-        }
-    }
-
-    private void CalculateScore()
-    {
-        lostPeriodForPlayerIndexingInLeaderboard++;
-        var alivePlayerNames = new HashSet<string>();
-        for (var i = 0; i < gridOfCells.Count; i++)
-        {
-            for (int j = 0; j < gridOfCells[0].Count; j++)
-            {
-                var cell = gridOfCells[i][j];
-                if (cell.CurrentCount > 0 && !string.IsNullOrEmpty(cell.Name))
-                {
-                    alivePlayerNames.Add(cell.Name);
-                }
-            }
-        }
-
-        var remainingPlayers = new List<Player>();
-        int newCurrentIndex = 0;
-        var currentPlayer = CurrentPlayer;
-
-        foreach (var player in livePlayerList)
-        {
-            if (alivePlayerNames.Contains(player.Name))
-            {
-                remainingPlayers.Add(player);
-                if (currentPlayer == player)
-                {
-                    newCurrentIndex = remainingPlayers.Count - 1;
-                }
-            }
-            else
-            {
-                player.IsEliminated = true;
-                lostPlayers.TryAdd(player.Name, (DateTime.Now, player.ColorFormed(), lostPeriodForPlayerIndexingInLeaderboard, player.CellCount));
-                
-                if (Config.Dhwani)
-                {
-                    try
-                    {
-                        _ = JSRuntime.InvokeVoidAsync("blazorFunctions.PlayEliminate");
-                    }
-                    catch {}
-                }
-            }
-        }
-
-        livePlayerList = remainingPlayers;
-        if (livePlayerList.Count > 0)
-        {
-            currentPlayerIndex = Math.Clamp(newCurrentIndex, 0, livePlayerList.Count - 1);
-        }
-    }
-
-    private bool IsMoreThanOnePlayerAlive()
-    {
-        var alivePlayers = new HashSet<string>();
-        for (var i = 0; i < gridOfCells.Count; i++)
-        {
-            for (int j = 0; j < gridOfCells[0].Count; j++)
-            {
-                var cell = gridOfCells[i][j];
-                if (cell.CurrentCount > 0 && !string.IsNullOrEmpty(cell.Name))
-                {
-                    alivePlayers.Add(cell.Name);
-                }
-            }
-        }
-        return alivePlayers.Count > 1;
-    }
-
-    private void ShowLeaderBoard()
-    {
-        dialogShown = true;
-        lostPeriodForPlayerIndexingInLeaderboard++;
-        if (livePlayerList.Count > 0)
-        {
-            var winner = livePlayerList[0];
-            lostPlayers.TryAdd(winner.Name, (DateTime.Now, winner.ColorFormed(), lostPeriodForPlayerIndexingInLeaderboard + 10, winner.CellCount));
-        }
-
-        if (Config.Dhwani)
-        {
-            try
-            {
-                _ = JSRuntime.InvokeVoidAsync("blazorFunctions.PlayVictory");
-            }
-            catch {}
-        }
-    }
-    #endregion
-
-    private void ToggleSound()
-    {
-        Config.Dhwani = !Config.Dhwani;
-        try
-        {
-            _ = JSRuntime.InvokeVoidAsync("blazorFunctions.SetMute", !Config.Dhwani);
-        }
-        catch {}
-    }
-
-    private void GoHome()
-    {
-        botCts?.Cancel();
-        confirmLeaveOpen = false;
-        dialogShown = false;
-        NavigationManager.NavigateTo("");
-    }
-
-    private void RestartMatch()
-    {
-        botCts?.Cancel();
-        confirmRestartOpen = false;
-        dialogShown = false;
-        ResetForNewGame();
-        StateHasChanged();
-
-        if (CurrentPlayer is not null && CurrentPlayer.IsBot)
-        {
-            _ = CheckAndTriggerBotTurn();
-        }
-    }
-
-    private void ResetForNewGame()
-    {
-        botCts?.Cancel();
-        busy = false;
-        isBotThinking = false;
-        currentPlayerIndex = 0;
-        totalMoves = 0;
-        currentRound = 1;
-        lostPeriodForPlayerIndexingInLeaderboard = 0;
-        allPlayerPlayed = false;
-        allPlayerPlayedList.Clear();
-        lostPlayers.Clear();
-        ResetGridAndPlayers();
-    }
-
-    private async Task Feedback(int comboLevel)
-    {
-        try
-        {
-            await JSRuntime.InvokeVoidAsync("blazorFunctions.BhukampLao", Config.Kampan, Config.Dhwani, comboLevel);
-        }
-        catch {}
-    }
-
-    #region Grid Initialization & Precision Sizing
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender)
-        {
-            dotNetRef = DotNetObjectReference.Create(this);
-            await JSRuntime.InvokeVoidAsync("chainReactionLayout.register", dotNetRef);
-            await GetInnerDimensions();
-
-            // If match starts with a bot turn, kick off bot AI
-            if (CurrentPlayer is not null && CurrentPlayer.IsBot)
-            {
-                _ = CheckAndTriggerBotTurn();
-            }
-        }
+        if (!firstRender || definition is null) return;
+        dotNetRef = DotNetObjectReference.Create(this);
+        await JSRuntime.InvokeVoidAsync("chainReactionLayout.register", dotNetRef);
+        arena = await JSRuntime.InvokeAsync<WindowSize>("getInnerDimensions");
+        StartMatch(definition);
     }
 
     [JSInvokable]
     public async Task OnWindowResize()
     {
-        windowSize = await JSRuntime.InvokeAsync<WindowSize>("getInnerDimensions");
-        Resize();
-        await InvokeAsync(StateHasChanged);
+        arena = await JSRuntime.InvokeAsync<WindowSize>("getInnerDimensions");
+        FitBoard();
+        StateHasChanged();
     }
+
+    private void OnAdsChanged() => InvokeAsync(StateHasChanged);
 
     public async ValueTask DisposeAsync()
     {
-        botCts?.Cancel();
-        botCts?.Dispose();
+        matchId++;
+        Ads.Changed -= OnAdsChanged;
         dotNetRef?.Dispose();
+        await RecordResult();
+        await GiveUpDaily();
         try
         {
             await JSRuntime.InvokeVoidAsync("chainReactionLayout.unregister");
         }
-        catch (JSDisconnectedException) {}
+        catch (JSDisconnectedException) { }
     }
 
-    private async Task GetInnerDimensions()
+    /// <summary>Only the cell size follows the screen; rows and columns are fixed once a match starts.</summary>
+    private void FitBoard()
     {
-        windowSize = await JSRuntime.InvokeAsync<WindowSize>("getInnerDimensions");
-        Resize();
+        if (arena is null || match is null) return;
+        const int boardPadding = 20;
+        int fit = Math.Min((arena.Width - boardPadding) / match.Columns, (arena.Height - boardPadding) / match.Rows);
+        Config.CellHeight = Math.Clamp(fit, 22, arena.Width >= 700 ? 84 : 72);
     }
+    #endregion
 
-    private void Resize()
+    #region Playing
+    private void StartMatch(MatchDefinition next)
     {
-        if (windowSize is null) return;
+        matchId++;
+        definition = next;
+        Session.Match = next;
+        match = next.CreateMatch(wideScreen: arena is { Wide: true });
 
-        bool isDesktop = windowSize.Width >= 1024;
-        int boardOuterPadding = 16;
-
-        int availWidth;
-        int availHeight;
-
-        if (isDesktop)
+        busy = isBotThinking = watching = switching = waitingForReward = false;
+        usedHelp = usedRewind = recorded = false;
+        snapshots.Clear();
+        hintCell = null;
+        outcome = null;
+        calloutChain = 0;
+        freeUndos = 1;
+        freeHints = 1;
+        if (next.Mode == MatchMode.Ladder && Progress.Data.LevelLosses.GetValueOrDefault(next.Level) >= LossesForExtraHint)
         {
-            // On desktop: 320px Sidebar + 48px padding & gaps
-            availWidth = Math.Max(windowSize.Width - 368, 200);
-            availHeight = Math.Max(windowSize.Height - 48, 200);
+            freeHints++;
+        }
+        startedAt = Clock.GetTimestamp();
+
+        FitBoard();
+        UpdateTurnColors();
+        if (HelpAllowed) _ = Ads.PrepareRewardAsync();
+        _ = Ads.TrackAsync("match_start", "mode", next.Mode.ToString(), "level", next.Level.ToString());
+        StateHasChanged();
+        _ = PlayTurns(null);
+    }
+
+    private async Task UserClicked(Cell cell)
+    {
+        if (!HumanCanAct || match is null || !cell.IsAvailableFor(match.Current.Name)) return;
+        if (HelpAllowed)
+        {
+            snapshots.Add(match.Capture());
+            if (snapshots.Count > SnapshotsKept) snapshots.RemoveAt(0);
+        }
+        await PlayTurns(cell);
+    }
+
+    /// <summary>Plays the human's move, if any, then bot turns until a human is up or the match ends.</summary>
+    private async Task PlayTurns(Cell? humanMove)
+    {
+        int id = matchId;
+        var m = match!;
+        busy = true;
+        hintCell = null;
+        try
+        {
+            if (humanMove is not null && !await PlayMove(m, humanMove, id)) return;
+
+            while (m.Current.IsBot)
+            {
+                isBotThinking = true;
+                StateHasChanged();
+                await Task.Delay(Config.GameSpeed switch { "Fast" => 240, "Dramatic" => 750, _ => 450 });
+                while (Ads.IsShowing && id == matchId) await Task.Delay(100);
+                if (id != matchId) return;
+
+                var move = BotEngine.FindBestMove(m.Grid, m.Rows, m.Columns, m.Current, m.Current.BotDifficulty, definition.BotRandom(m));
+                isBotThinking = false;
+                if (move is null || !await PlayMove(m, move, id)) return;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Turn error: {ex}");
+        }
+        finally
+        {
+            if (id == matchId)
+            {
+                busy = isBotThinking = false;
+                StateHasChanged();
+            }
+        }
+    }
+
+    /// <summary>Animates one move. Returns false if the match ended or was replaced meanwhile.</summary>
+    private async Task<bool> PlayMove(MatchState m, Cell cell, int id)
+    {
+        int turn = m.CurrentIndex;
+        if (!m.Place(cell)) return false;
+        if (Config.Dhwani) Js("blazorFunctions.PlayPop", 0.9 + turn * 0.1);
+        calloutChain = 0;
+
+        while (m.HasPendingWave)
+        {
+            int wave = m.ResolveNextWave();
+            if (Config.Kampan || Config.Dhwani) Js("blazorFunctions.BhukampLao", Config.Kampan, Config.Dhwani, wave);
+            if (wave >= CalloutFromWave) calloutChain = wave;
+            if (wave >= 5 && wave % 3 == 2) Js("blazorFunctions.ShakeBoard", Math.Min(wave, 14));
+            StateHasChanged();
+            await Task.Delay(WaveDelay(wave));
+            if (id != matchId) return false;
+        }
+
+        var knockedOut = m.EndTurn();
+        if (knockedOut.Count > 0 && Config.Dhwani && !m.IsOver) Js("blazorFunctions.PlayEliminate");
+        UpdateTurnColors();
+        StateHasChanged();
+
+        bool playerJustLost = Human is not null && knockedOut.Contains(Human);
+        if (!m.IsOver && !playerJustLost) return true;
+
+        matchLength = Clock.GetElapsedTime(startedAt);
+        await Task.Delay(500);
+        if (id != matchId) return false;
+        await ShowOutcome(m);
+        return false;
+    }
+
+    /// <summary>Later waves come faster, so long chains build up instead of dragging.</summary>
+    private static int WaveDelay(int wave) =>
+        Math.Max(12, (int)(Config.DelayTimeInMilliSecond * Math.Pow(0.9, Math.Max(0, wave - 3))));
+
+    private void UpdateTurnColors()
+    {
+        if (CurrentPlayer is null) return;
+        Config.CurrentUserColor = CurrentPlayer.ColorFormed();
+        Config.HoverColor = CurrentPlayer.HoverColorFormed();
+    }
+    #endregion
+
+    #region Results
+    private async Task ShowOutcome(MatchState m)
+    {
+        var stillIn = m.Live.OrderByDescending(p => p.CellCount).ToList();
+        bool? won = Human is null ? null : m.IsOver && m.Live[0] == Human;
+        int turns = Human?.MovesMade ?? m.TotalMoves;
+
+        outcome = new MatchOutcome
+        {
+            Definition = definition,
+            Winner = stillIn[0],
+            Standings = [.. stillIn, .. m.Eliminated.AsEnumerable().Reverse()],
+            HumanWon = won,
+            MatchFinished = m.IsOver,
+            Turns = turns,
+            BiggestChain = m.BiggestChain,
+            UsedHelp = usedHelp,
+            Stars = definition.Mode == MatchMode.Ladder
+                ? MatchDefinition.CountStars(won == true, turns, definition.TurnTarget, usedHelp)
+                : 0,
+            CanRewind = won == false && !watching && !usedRewind && !definition.IsCountedDaily && snapshots.Count > 0
+        };
+
+        bool celebrate = won ?? (!outcome.Winner.IsBot || m.Players.All(p => p.IsBot));
+        if (!watching) Js(celebrate ? "blazorFunctions.PlayVictory" : "blazorFunctions.PlayDefeat");
+
+        if (outcome.CanRewind)
+        {
+            // Not saved as a loss yet: the player may still rewind and win.
+            _ = Ads.PrepareRewardAsync();
         }
         else
         {
-            // On mobile: ~105px top UI overhead + 20px bottom safe area
-            int topUiOverhead = 105;
-            availWidth = Math.Max(windowSize.Width - 24, 180);
-            availHeight = Math.Max(windowSize.Height - topUiOverhead - 20, 180);
+            await RecordResult();
         }
-
-        int newColumn;
-        int newRow;
-        if (Config.IsCusTomDimention && Config.Rows >= 4 && Config.Rows <= 30 && Config.Column >= 4 && Config.Column <= 30)
-        {
-            newRow = Config.Rows;
-            newColumn = Config.Column;
-        }
-        else
-        {
-            // Smart auto-orientation matching screen ratio:
-            if (availWidth < availHeight)
-            {
-                // Portrait (phone / vertical tablet)
-                newColumn = 6;
-                newRow = 9;
-            }
-            else
-            {
-                // Landscape (desktop / horizontal tablet)
-                newColumn = 9;
-                newRow = 6;
-            }
-        }
-
-        // Exact maximum cell size guaranteeing ZERO overflow in both axes:
-        int maxCellW = (availWidth - boardOuterPadding) / newColumn;
-        int maxCellH = (availHeight - boardOuterPadding) / newRow;
-        int fitCellSize = Math.Min(maxCellW, maxCellH);
-
-        // Clamp between Min 22px and Max (80px on desktop, 64px on mobile)
-        int maxAllowed = isDesktop ? 80 : 64;
-        int newCellHeight = Math.Clamp(fitCellSize, 22, maxAllowed);
-
-        var gridChanged = gridOfCells.Count == 0 || newColumn != column || newRow != row;
-        column = newColumn;
-        row = newRow;
-        Config.CellHeight = newCellHeight;
-
-        if (gridChanged)
-        {
-            ResetGridAndPlayers();
-        }
-
         StateHasChanged();
     }
 
-    private void ResetGridAndPlayers()
+    /// <summary>Saves the finished match once.</summary>
+    private async Task RecordResult()
     {
-        var rawPlayers = Config.PlayerList.Take(Config.NumberOfPlayer).ToList();
-        foreach (var p in rawPlayers)
-        {
-            p.CellCount = 0;
-            p.OrbCount = 0;
-            p.IsEliminated = false;
-        }
+        if (outcome is null || recorded) return;
+        recorded = true;
+        var data = Progress.Data;
+        bool lost = outcome.HumanWon == false;
 
-        initialPlayerList = rawPlayers.Select(p => p.Clone()).ToList();
-        livePlayerList = Config.SuffeledArray(initialPlayerList.Select(p => p.Clone()).ToList());
+        data.MatchesFinished++;
+        if (outcome.HumanWon == true) data.SoloWins++;
+        if (outcome.HumanWon is not null) outcome.NewBestChain = data.RecordChain(outcome.BiggestChain);
+        if (definition.Mode == MatchMode.Ladder) data.RecordLevel(definition.Level, outcome.Stars);
+        if (definition.IsCountedDaily) RecordDaily(!lost, outcome.Turns, outcome.BiggestChain);
+        outcome.DailyStreak = data.DailyStreak;
 
-        if (livePlayerList.Count > 0)
-        {
-            Config.CurrentUserColor = livePlayerList[0].ColorFormed();
-            Config.HoverColor = livePlayerList[0].HoverColorFormed();
-        }
+        Ads.Policy.MatchFinished(matchLength, lost);
+        _ = Ads.TrackAsync("match_end",
+            "mode", definition.Mode.ToString(),
+            "level", definition.Level.ToString(),
+            "result", outcome.HumanWon switch { true => "win", false => "loss", _ => "shared" },
+            "stars", outcome.Stars.ToString(),
+            "seconds", ((int)matchLength.TotalSeconds).ToString());
+        await Progress.SaveAsync();
+    }
 
-        gridOfCells = [];
-        for (int i = 0; i < row; i++)
+    private void RecordDaily(bool won, int turns, int chain)
+    {
+        if (Progress.Data.RecordDaily(new DailyResult(definition.Date!.Value, won, turns, chain)))
         {
-            var rowList = new List<Cell>();
-            for (int j = 0; j < column; j++)
-            {
-                rowList.Add(new Cell
-                {
-                    X = i,
-                    Y = j,
-                    Capacity = 3,
-                    CurrentCount = 0
-                });
-            }
-            gridOfCells.Add(rowList);
+            _ = Ads.TrackAsync("daily_played", "result", won ? "win" : "loss", "streak", Progress.Data.DailyStreak.ToString());
         }
+    }
 
-        // Set capacities for edges and corners
-        for (int i = 0; i < row; i++)
-        {
-            gridOfCells[i][0].Capacity = 2;
-            gridOfCells[i][column - 1].Capacity = 2;
-        }
-        for (int j = 0; j < column; j++)
-        {
-            gridOfCells[0][j].Capacity = 2;
-            gridOfCells[row - 1][j].Capacity = 2;
-        }
+    /// <summary>Leaving or restarting the counted Daily after moving uses up the attempt.</summary>
+    private async Task GiveUpDaily()
+    {
+        if (!IsCountedDaily || outcome is not null || Human is not { MovesMade: > 0 }) return;
+        recorded = true;
+        RecordDaily(false, Human.MovesMade, match!.BiggestChain);
+        await Progress.SaveAsync();
+    }
 
-        gridOfCells[0][0].Capacity = 1;
-        gridOfCells[0][column - 1].Capacity = 1;
-        gridOfCells[row - 1][0].Capacity = 1;
-        gridOfCells[row - 1][column - 1].Capacity = 1;
+    /// <summary>The one place a full-screen ad can appear: after a result, on the way to the next match.</summary>
+    private async Task ContinueTo(MatchDefinition next)
+    {
+        if (switching || waitingForReward) return;
+        switching = true;
+        await RecordResult();
+        await Ads.ShowBetweenMatchesAsync(next.IsCountedDaily);
+        while (Ads.IsShowing) await Task.Delay(100);
+        StartMatch(next);
+    }
+
+    private Task PlayAgain() => ContinueTo(definition with { IsCountedDaily = false });
+
+    private Task NextLevel() => ContinueTo(LevelCatalog.CreateMatch(
+        definition.Mode == MatchMode.Ladder ? definition.Level + 1 : Progress.Data.UnlockedLevel,
+        Config.PlayerList[0]));
+
+    private async Task WatchBots()
+    {
+        await RecordResult();
+        watching = true;
+        outcome = null;
+        await PlayTurns(null);
+    }
+
+    private async Task GoHome()
+    {
+        matchId++;
+        await RecordResult();
+        await GiveUpDaily();
+        NavigationManager.NavigateTo("");
+    }
+
+    private async Task RestartMatch()
+    {
+        confirmRestartOpen = false;
+        await GiveUpDaily();
+        StartMatch(recorded ? definition with { IsCountedDaily = false } : definition);
     }
     #endregion
+
+    #region Undo, Hint, Rewind
+    private bool CanUndo => HumanCanAct && HelpAllowed && snapshots.Count > 0 && (freeUndos > 0 || Ads.RewardReady);
+    private bool CanHint => HumanCanAct && HelpAllowed && hintCell is null && (freeHints > 0 || Ads.RewardReady);
+
+    private string HelpLabel(int free) => free > 0 ? $" ({free} free)" : Ads.RewardReady ? " ▶ Ad" : string.Empty;
+
+    private async Task Undo()
+    {
+        if (!CanUndo) return;
+        if (freeUndos > 0) freeUndos--;
+        else if (!await EarnReward("undo")) return;
+        GoBack(1);
+    }
+
+    private async Task Hint()
+    {
+        if (!CanHint || match is null) return;
+        if (freeHints > 0) freeHints--;
+        else if (!await EarnReward("hint")) return;
+        usedHelp = true;
+        hintCell = BotEngine.FindBestMove(match.Grid, match.Rows, match.Columns, match.Current, "Hard");
+    }
+
+    private async Task Rewind()
+    {
+        if (outcome is not { CanRewind: true } || switching || !await EarnReward("rewind")) return;
+        usedRewind = true;
+        GoBack(RewindTurns);
+    }
+
+    private void GoBack(int turns)
+    {
+        if (match is null || snapshots.Count == 0) return;
+        int index = Math.Max(0, snapshots.Count - turns);
+        match.Restore(snapshots[index]);
+        snapshots.RemoveRange(index, snapshots.Count - index);
+
+        matchId++;
+        busy = isBotThinking = false;
+        usedHelp = true;
+        hintCell = null;
+        calloutChain = 0;
+        outcome = null;
+        UpdateTurnColors();
+        StateHasChanged();
+    }
+
+    private async Task<bool> EarnReward(string purpose)
+    {
+        if (waitingForReward || !Ads.RewardReady) return false;
+        int id = matchId;
+        waitingForReward = true;
+        bool earned = await Ads.ShowRewardAsync(purpose);
+        waitingForReward = false;
+        if (id != matchId) return false;
+        _ = Ads.PrepareRewardAsync();
+        return earned;
+    }
+    #endregion
+
+    private async Task ToggleSound()
+    {
+        Config.Dhwani = !Config.Dhwani;
+        Js("blazorFunctions.SetMute", !Config.Dhwani);
+        await Ads.SetSoundAsync(Config.Dhwani);
+        await Progress.SaveAsync();
+    }
+
+    /// <summary>Sound and effects: start them and don't wait.</summary>
+    private void Js(string function, params object[] args) => _ = JSRuntime.InvokeVoidAsync(function, args).AsTask();
 }

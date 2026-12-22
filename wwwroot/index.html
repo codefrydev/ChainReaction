@@ -2,7 +2,15 @@
 <html lang="en">
 
 <head>
-    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7757666112779873" crossorigin="anonymous"></script>
+    <script id="adsense" async
+        src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7757666112779873"
+        crossorigin="anonymous"></script>
+    <script>
+        // Local testing shows Google's mock ads, never real ones
+        if (['localhost', '127.0.0.1'].includes(window.location.hostname)) {
+            document.getElementById('adsense').dataset.adbreakTest = 'on';
+        }
+    </script>
     <!-- Analytics (Only loaded on production domain) -->
     <script>
         if (window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
@@ -18,54 +26,59 @@
             gtag('config', 'G-VM01Q3R43D');
 
             // Clarity
-            (function(c,l,a,r,i,t,y){
-                c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
-                t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
-                y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+            (function (c, l, a, r, i, t, y) {
+                c[a] = c[a] || function () { (c[a].q = c[a].q || []).push(arguments) };
+                t = l.createElement(r); t.async = 1; t.src = "https://www.clarity.ms/tag/" + i;
+                y = l.getElementsByTagName(r)[0]; y.parentNode.insertBefore(t, y);
             })(window, document, "clarity", "script", "mxr4hxioh4");
         }
     </script>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    
+    <meta name="viewport"
+        content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+
     <!-- Primary Meta Tags -->
     <title>Chain Reaction Game | Free Online Multiplayer Strategy Game</title>
     <meta name="title" content="Chain Reaction Game | Free Online Multiplayer Strategy Game" />
-    <meta name="description" content="Play Chain Reaction - A free, fun cartoon-themed multiplayer strategy game! Challenge up to 8 players in this explosive orb-placing game. No download required, play now!" />
-    <meta name="keywords" content="Chain Reaction game, multiplayer strategy game, free online game, browser game, orb game, chain reaction online, cartoon game, casual game, 2-8 players, turn-based strategy" />
+    <meta name="description"
+        content="Play Chain Reaction - A free, fun cartoon-themed multiplayer strategy game! Challenge up to 8 players in this explosive orb-placing game. No download required, play now!" />
+    <meta name="keywords"
+        content="Chain Reaction game, multiplayer strategy game, free online game, browser game, orb game, chain reaction online, cartoon game, casual game, 2-8 players, turn-based strategy" />
     <meta name="author" content="CodeFry Dev" />
     <meta name="robots" content="index, follow" />
     <meta name="language" content="English" />
     <meta name="revisit-after" content="7 days" />
     <meta name="theme-color" content="#FFD700" />
-    
+
     <!-- Canonical URL -->
     <link rel="canonical" href="https://codefrydev.in/ChainReaction/" />
     <base href="/" />
-    
+
     <!-- Open Graph / Facebook -->
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://codefrydev.in/ChainReaction/" />
     <meta property="og:title" content="Chain Reaction Game | Free Online Multiplayer Strategy Game" />
-    <meta property="og:description" content="Play Chain Reaction - A free, fun cartoon-themed multiplayer strategy game! Challenge up to 8 players in this explosive orb-placing game." />
+    <meta property="og:description"
+        content="Play Chain Reaction - A free, fun cartoon-themed multiplayer strategy game! Challenge up to 8 players in this explosive orb-placing game." />
     <meta property="og:image" content="https://codefrydev.in/favicon-32x32.png" />
     <meta property="og:image:width" content="32" />
     <meta property="og:image:height" content="32" />
     <meta property="og:site_name" content="Chain Reaction" />
     <meta property="og:locale" content="en_US" />
-    
+
     <!-- Twitter -->
     <meta property="twitter:card" content="summary_large_image" />
     <meta property="twitter:url" content="https://codefrydev.in/ChainReaction/" />
     <meta property="twitter:title" content="Chain Reaction Game | Free Online Multiplayer Strategy Game" />
-    <meta property="twitter:description" content="Play Chain Reaction - A free, fun cartoon-themed multiplayer strategy game! Challenge up to 8 players." />
+    <meta property="twitter:description"
+        content="Play Chain Reaction - A free, fun cartoon-themed multiplayer strategy game! Challenge up to 8 players." />
     <meta property="twitter:image" content="https://codefrydev.in/favicon-32x32.png" />
-    
+
     <!-- Favicon -->
     <link rel="icon" type="image/png" sizes="32x32" href="https://codefrydev.in/favicon-32x32.png" />
     <link rel="apple-touch-icon" sizes="32x32" href="https://codefrydev.in/favicon-32x32.png" />
     <link rel="shortcut icon" type="image/png" href="https://codefrydev.in/favicon-32x32.png" />
-    
+
     <!-- Prevent Stale Cache & Remove any lingering Service Workers -->
     <script>
         if ('serviceWorker' in navigator) {
@@ -83,11 +96,13 @@
             });
         }
     </script>
-    
+
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Chewy&family=Fredoka:wght@400;500;600;700&family=Outfit:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-    
+    <link
+        href="https://fonts.googleapis.com/css2?family=Chewy&family=Fredoka:wght@400;500;600;700&family=Outfit:wght@400;600;700;800;900&display=swap"
+        rel="stylesheet" />
+
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
@@ -111,7 +126,7 @@
         }
     </script>
     <link href="app.css" rel="stylesheet" />
-    
+
     <!-- JSON-LD Structured Data -->
     <script type="application/ld+json">
     {
@@ -142,15 +157,15 @@
         },
         "aggregateRating": {
             "@type": "AggregateRating",
-            "ratingValue": "4.8",
-            "ratingCount": "150",
+            "ratingValue": "4.7",
+            "ratingCount": "679",
             "bestRating": "5"
         },
         "image": "https://codefrydev.in/favicon-32x32.png",
         "inLanguage": "en-US"
     }
     </script>
-    
+
     <script type="application/ld+json">
     {
         "@context": "https://schema.org",
@@ -223,7 +238,7 @@
         ]
     }
     </script>
-    
+
     <script type="application/ld+json">
     {
         "@context": "https://schema.org",
@@ -244,7 +259,7 @@
         }
     }
     </script>
-    
+
     <script type="application/ld+json">
     {
         "@context": "https://schema.org",
@@ -269,40 +284,51 @@
 
 <body class="min-h-screen antialiased bg-slate-900 text-slate-100 overflow-x-hidden select-none font-sans">
     <div id="app">
-        <!-- Initial Blazor Loading Screen -->
-        <div class="app-loading fixed inset-0 z-[9999] flex flex-col items-center justify-center p-4 bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950">
-            <div class="w-full max-w-sm p-6 sm:p-8 rounded-3xl bg-slate-900/90 border border-slate-700/60 shadow-2xl backdrop-blur-2xl text-center flex flex-col items-center gap-5">
-                <div class="relative flex items-center justify-center">
-                    <div class="w-16 h-16 rounded-2xl bg-gradient-to-tr from-amber-500 via-rose-500 to-indigo-500 animate-spin p-0.5" style="animation-duration: 3s;">
-                        <div class="w-full h-full bg-slate-900 rounded-[14px] flex items-center justify-center">
-                            <span class="text-2xl">💥</span>
-                        </div>
-                    </div>
-                </div>
-                <div>
-                    <h1 class="text-2xl sm:text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-amber-400 via-rose-400 to-indigo-400" style="font-family: 'Outfit', sans-serif;">
-                        CHAIN REACTION
-                    </h1>
-                    <p class="text-xs sm:text-sm font-medium text-slate-400 mt-1">
-                        Loading Strategy Board…
-                    </p>
-                </div>
-                <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden border border-slate-700/50">
-                    <div class="h-full w-2/5 bg-gradient-to-r from-amber-400 via-rose-400 to-indigo-400 rounded-full animate-[loading-bar_1.5s_ease-in-out_infinite]"></div>
-                </div>
-            </div>
+        <!-- Loading screen. Blazor sets --blazor-load-percentage as files arrive, so the bar shows real progress. -->
+        <div class="app-loading" role="status" aria-label="Loading Chain Reaction">
+            <h1>Chain Reaction</h1>
+            <div class="app-loading-track"><div class="app-loading-bar"></div></div>
         </div>
         <style>
-            @keyframes loading-bar {
-                0% { transform: translateX(-100%); }
-                100% { transform: translateX(250%); }
+            .app-loading {
+                position: fixed;
+                inset: 0;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                gap: 20px;
+                background: #0f172a;
+            }
+
+            .app-loading h1 {
+                margin: 0;
+                font: 800 28px/1.2 'Outfit', system-ui, sans-serif;
+                color: #f8fafc;
+            }
+
+            .app-loading-track {
+                width: 200px;
+                height: 4px;
+                border-radius: 2px;
+                background: #1e293b;
+                overflow: hidden;
+            }
+
+            .app-loading-bar {
+                width: var(--blazor-load-percentage, 0%);
+                height: 100%;
+                border-radius: 2px;
+                background: #fbbf24;
+                transition: width 0.2s ease-out;
             }
         </style>
     </div>
-    
-    <script src="_framework/blazor.webassembly.js"></script>
+
     <script src="dimendion.js"></script>
     <script src="feedback.js"></script>
+    <script src="ads.js"></script>
+    <script src="_framework/blazor.webassembly.js"></script>
 </body>
 
 </html>

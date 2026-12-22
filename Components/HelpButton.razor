@@ -1,3 +1,6 @@
+@inject ProgressService Progress
+@inject AdService Ads
+
 <div class="help-inline flex justify-end w-full">
     <button type="button"
             class="help-inline-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-800/80 hover:bg-slate-700/80 text-amber-400 border border-slate-700/80 hover:border-amber-500/40 shadow-sm hover:shadow transition-all duration-150 active:scale-95 text-xs font-semibold"
@@ -13,10 +16,33 @@
     <Modal @bind-IsOpen="isOpen" Title="🎮 How To Play Chain Reaction" CloseOnBackdrop="true">
         <ChildContent>
             <Guide />
+            @if (Progress.Data.CanTurnOffAds)
+            {
+                <label class="mt-3 flex items-center gap-3 p-3.5 rounded-2xl bg-slate-800/50 border border-slate-700/60 cursor-pointer">
+                    <span class="flex-1 min-w-0">
+                        <span class="block text-sm font-bold text-slate-100">Turn off ads</span>
+                        <span class="block text-xs text-slate-400">You can still choose to watch one for an extra Undo, Hint or Rewind.</span>
+                    </span>
+                    <input type="checkbox" checked="@Progress.Data.AdsOff" @onchange="SetAdsOff" class="w-5 h-5 accent-amber-400 cursor-pointer" />
+                </label>
+            }
         </ChildContent>
     </Modal>
 </div>
 
 @code {
+    /// <summary>Raised when the player turns ads on or off.</summary>
+    [Parameter] public EventCallback OnAdsChanged { get; set; }
+
     private bool isOpen = false;
+
+    private async Task SetAdsOff(ChangeEventArgs e)
+    {
+        bool off = e.Value is true;
+        Progress.Data.AdsOff = off;
+        Ads.Policy.AdsOff = off;
+        await Progress.SaveAsync();
+        await Ads.TrackAsync("ads_switch", "state", off ? "off" : "on");
+        await OnAdsChanged.InvokeAsync();
+    }
 }

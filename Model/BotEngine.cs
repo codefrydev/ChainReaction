@@ -6,7 +6,7 @@ namespace ChainReaction.Model
 {
     public class BotEngine
     {
-        private static readonly Random _rng = new();
+        private static readonly Random SharedRng = new();
 
         /// <summary>
         /// Analyzes the board state and returns the optimal cell to place an orb for the given bot player.
@@ -16,9 +16,10 @@ namespace ChainReaction.Model
             int rows,
             int cols,
             Player botPlayer,
-            List<Player> allPlayers,
-            string difficulty)
+            string difficulty,
+            Random? rng = null)
         {
+            rng ??= SharedRng;
             var validCells = new List<Cell>();
             for (int r = 0; r < rows; r++)
             {
@@ -42,16 +43,16 @@ namespace ChainReaction.Model
             };
 
             // Easy mode: 35% chance to make an uncalculated casual move
-            if (normalizedDifficulty == "easy" && _rng.NextDouble() < 0.35)
+            if (normalizedDifficulty == "easy" && rng.NextDouble() < 0.35)
             {
-                return validCells[_rng.Next(validCells.Count)];
+                return validCells[rng.Next(validCells.Count)];
             }
 
             var scoredMoves = new List<(Cell Cell, double Score)>();
 
             foreach (var cell in validCells)
             {
-                double score = EvaluateMove(grid, rows, cols, cell, botPlayer, allPlayers, normalizedDifficulty);
+                double score = EvaluateMove(grid, rows, cols, cell, botPlayer, normalizedDifficulty, rng);
                 scoredMoves.Add((cell, score));
             }
 
@@ -62,21 +63,21 @@ namespace ChainReaction.Model
             {
                 // Pick among top 3 moves randomly
                 int topK = Math.Min(3, ordered.Count);
-                return ordered[_rng.Next(topK)].Cell;
+                return ordered[rng.Next(topK)].Cell;
             }
             else if (normalizedDifficulty == "medium")
             {
                 // If top scores are very close (within 5 points), randomize between them for natural gameplay
                 double maxScore = ordered[0].Score;
                 var topCandidates = ordered.Where(m => m.Score >= maxScore - 4.0).ToList();
-                return topCandidates[_rng.Next(topCandidates.Count)].Cell;
+                return topCandidates[rng.Next(topCandidates.Count)].Cell;
             }
             else // Hard / Master
             {
                 // Pick highest score (randomize only on exact ties)
                 double maxScore = ordered[0].Score;
                 var topCandidates = ordered.Where(m => Math.Abs(m.Score - maxScore) < 0.001).ToList();
-                return topCandidates[_rng.Next(topCandidates.Count)].Cell;
+                return topCandidates[rng.Next(topCandidates.Count)].Cell;
             }
         }
 
@@ -86,8 +87,8 @@ namespace ChainReaction.Model
             int cols,
             Cell candidate,
             Player botPlayer,
-            List<Player> allPlayers,
-            string difficulty)
+            string difficulty,
+            Random rng)
         {
             double score = 0.0;
             int r = candidate.X;
@@ -111,13 +112,11 @@ namespace ChainReaction.Model
             }
 
             // 2. Danger Zone Analysis (Immediate enemy threat from adjacent cells)
-            var neighbors = GetNeighborCoords(r, c, rows, cols);
             int adjacentEnemyCriticalCount = 0;
             int adjacentEnemyOrbCount = 0;
 
-            foreach (var (nr, nc) in neighbors)
+            foreach (var nCell in BoardRules.Neighbors(grid, candidate))
             {
-                var nCell = grid[nr][nc];
                 if (!string.IsNullOrEmpty(nCell.Name) && nCell.Name != botPlayer.Name)
                 {
                     adjacentEnemyOrbCount += nCell.CurrentCount;
@@ -161,7 +160,7 @@ namespace ChainReaction.Model
             else
             {
                 // 3. Explosion & Simulation Analysis
-                var simResult = SimulateMove(grid, rows, cols, r, c, botPlayer.Name);
+                var simResult = SimulateMove(grid, r, c, botPlayer.Name);
 
                 if (simResult.IsVictory)
                 {
@@ -183,7 +182,7 @@ namespace ChainReaction.Model
                 // In Hard difficulty, check post-explosion safety:
                 if (difficulty == "hard")
                 {
-                    int vulnerablePostCells = CountVulnerableCells(simResult.Counts, simResult.Owners, rows, cols, botPlayer.Name);
+                    int vulnerablePostCells = CountVulnerableCells(simResult.Grid, botPlayer.Name);
                     score -= vulnerablePostCells * 15.0;
                 }
             }
@@ -191,199 +190,62 @@ namespace ChainReaction.Model
             // Add small controlled noise to avoid robotic predictability
             if (difficulty == "easy")
             {
-                score += (_rng.NextDouble() * 30.0) - 15.0;
+                score += (rng.NextDouble() * 30.0) - 15.0;
             }
             else if (difficulty == "medium")
             {
-                score += (_rng.NextDouble() * 8.0) - 4.0;
+                score += (rng.NextDouble() * 8.0) - 4.0;
             }
             else // Hard
             {
-                score += (_rng.NextDouble() * 2.0) - 1.0;
+                score += (rng.NextDouble() * 2.0) - 1.0;
             }
 
             return score;
         }
 
-        private static List<(int X, int Y)> GetNeighborCoords(int r, int c, int rows, int cols)
-        {
-            var list = new List<(int X, int Y)>(4);
-            if (r > 0) list.Add((r - 1, c));
-            if (r < rows - 1) list.Add((r + 1, c));
-            if (c > 0) list.Add((r, c - 1));
-            if (c < cols - 1) list.Add((r, c + 1));
-            return list;
-        }
+        private sealed record SimulationResult(
+            List<List<Cell>> Grid,
+            int EnemyOrbsCaptured,
+            int EnemyCellsCaptured,
+            int NetOrbsGained,
+            int ChainExplosionSteps,
+            int EliminatedPlayers,
+            bool IsVictory);
 
-        private static int GetCapacity(int r, int c, int rows, int cols)
+        private static SimulationResult SimulateMove(List<List<Cell>> grid, int row, int col, string botName)
         {
-            bool isCornerR = (r == 0 || r == rows - 1);
-            bool isCornerC = (c == 0 || c == cols - 1);
-            if (isCornerR && isCornerC) return 1;
-            if (isCornerR || isCornerC) return 2;
-            return 3;
-        }
+            var board = BoardRules.CloneGrid(grid);
+            var before = grid.SelectMany(l => l).Where(c => c.CurrentCount > 0).ToList();
+            var ownersBefore = before.Select(c => c.Name).ToHashSet();
 
-        private class SimulationResult
-        {
-            public int EnemyOrbsCaptured { get; set; }
-            public int EnemyCellsCaptured { get; set; }
-            public int NetOrbsGained { get; set; }
-            public int ChainExplosionSteps { get; set; }
-            public int EliminatedPlayers { get; set; }
-            public bool IsVictory { get; set; }
-            public int[,] Counts { get; set; } = null!;
-            public string[,] Owners { get; set; } = null!;
-        }
-
-        private static SimulationResult SimulateMove(
-            List<List<Cell>> grid,
-            int rows,
-            int cols,
-            int startR,
-            int startC,
-            string botName)
-        {
-            int[,] counts = new int[rows, cols];
-            string[,] owners = new string[rows, cols];
-            int initialBotOrbs = 0;
-            int initialEnemyOrbs = 0;
-            var initialAlivePlayers = new HashSet<string>();
-
-            for (int i = 0; i < rows; i++)
+            int steps = 0;
+            var wave = BoardRules.PlaceOrb(board[row][col], botName, string.Empty);
+            while (wave.Count > 0)
             {
-                for (int j = 0; j < cols; j++)
-                {
-                    var cell = grid[i][j];
-                    counts[i, j] = cell.CurrentCount;
-                    owners[i, j] = cell.Name;
-                    if (!string.IsNullOrEmpty(cell.Name) && cell.CurrentCount > 0)
-                    {
-                        initialAlivePlayers.Add(cell.Name);
-                        if (cell.Name == botName)
-                            initialBotOrbs += cell.CurrentCount;
-                        else
-                            initialEnemyOrbs += cell.CurrentCount;
-                    }
-                }
+                steps++;
+                wave = BoardRules.ResolveWave(board, wave, botName, string.Empty);
+                if (BoardRules.OnlyOneOwnerLeft(board)) break;
             }
 
-            int enemyOrbsCaptured = 0;
-            int enemyCellsCaptured = 0;
-            int chainSteps = 0;
+            var after = board.SelectMany(l => l).Where(c => c.CurrentCount > 0).ToList();
+            var ownersAfter = after.Select(c => c.Name).ToHashSet();
+            var captured = before.Where(c => c.Name != botName && board[c.X][c.Y].Name != c.Name).ToList();
 
-            // Apply candidate move
-            counts[startR, startC]++;
-            owners[startR, startC] = botName;
-
-            Queue<(int X, int Y)> queue = new();
-            if (counts[startR, startC] > GetCapacity(startR, startC, rows, cols))
-            {
-                queue.Enqueue((startR, startC));
-            }
-
-            int maxSteps = 150; // Safety guard against infinite loops
-            while (queue.Count > 0 && chainSteps < maxSteps)
-            {
-                chainSteps++;
-                int waveSize = queue.Count;
-                List<(int X, int Y)> nextExplosions = new();
-
-                for (int w = 0; w < waveSize; w++)
-                {
-                    var (cx, cy) = queue.Dequeue();
-                    int cap = GetCapacity(cx, cy, rows, cols);
-                    if (counts[cx, cy] <= cap) continue;
-
-                    counts[cx, cy] = 0;
-                    owners[cx, cy] = string.Empty;
-
-                    var nbrs = GetNeighborCoords(cx, cy, rows, cols);
-                    foreach (var (nx, ny) in nbrs)
-                    {
-                        var prevOwner = owners[nx, ny];
-                        int prevCount = counts[nx, ny];
-
-                        if (!string.IsNullOrEmpty(prevOwner) && prevOwner != botName && prevCount > 0)
-                        {
-                            enemyOrbsCaptured += prevCount;
-                            enemyCellsCaptured++;
-                        }
-
-                        counts[nx, ny]++;
-                        owners[nx, ny] = botName;
-
-                        if (counts[nx, ny] > GetCapacity(nx, ny, rows, cols) && !nextExplosions.Contains((nx, ny)))
-                        {
-                            nextExplosions.Add((nx, ny));
-                        }
-                    }
-                }
-
-                foreach (var next in nextExplosions)
-                {
-                    queue.Enqueue(next);
-                }
-            }
-
-            // Post simulation tally
-            int finalBotOrbs = 0;
-            var finalAlivePlayers = new HashSet<string>();
-            for (int i = 0; i < rows; i++)
-            {
-                for (int j = 0; j < cols; j++)
-                {
-                    if (!string.IsNullOrEmpty(owners[i, j]) && counts[i, j] > 0)
-                    {
-                        finalAlivePlayers.Add(owners[i, j]);
-                        if (owners[i, j] == botName)
-                            finalBotOrbs += counts[i, j];
-                    }
-                }
-            }
-
-            int eliminated = initialAlivePlayers.Count - finalAlivePlayers.Count;
-            bool isVictory = (initialAlivePlayers.Count > 1 && finalAlivePlayers.Count == 1 && finalAlivePlayers.Contains(botName));
-
-            return new SimulationResult
-            {
-                EnemyOrbsCaptured = enemyOrbsCaptured,
-                EnemyCellsCaptured = enemyCellsCaptured,
-                NetOrbsGained = finalBotOrbs - initialBotOrbs,
-                ChainExplosionSteps = chainSteps,
-                EliminatedPlayers = Math.Max(0, eliminated),
-                IsVictory = isVictory,
-                Counts = counts,
-                Owners = owners
-            };
+            return new SimulationResult(
+                board,
+                captured.Sum(c => c.CurrentCount),
+                captured.Count,
+                after.Where(c => c.Name == botName).Sum(c => c.CurrentCount)
+                    - before.Where(c => c.Name == botName).Sum(c => c.CurrentCount),
+                steps,
+                ownersBefore.Count(n => !ownersAfter.Contains(n)),
+                ownersBefore.Count > 1 && ownersAfter.Count == 1 && ownersAfter.Contains(botName));
         }
 
-        private static int CountVulnerableCells(int[,] counts, string[,] owners, int rows, int cols, string botName)
-        {
-            int vulnerable = 0;
-            for (int r = 0; r < rows; r++)
-            {
-                for (int c = 0; c < cols; c++)
-                {
-                    if (owners[r, c] == botName && counts[r, c] > 0)
-                    {
-                        var nbrs = GetNeighborCoords(r, c, rows, cols);
-                        foreach (var (nr, nc) in nbrs)
-                        {
-                            if (!string.IsNullOrEmpty(owners[nr, nc]) && owners[nr, nc] != botName)
-                            {
-                                int enemyCap = GetCapacity(nr, nc, rows, cols);
-                                if (counts[nr, nc] == enemyCap) // Enemy neighbor is critical!
-                                {
-                                    vulnerable++;
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            return vulnerable;
-        }
+        private static int CountVulnerableCells(List<List<Cell>> board, string botName) =>
+            board.SelectMany(l => l).Count(c =>
+                c.Name == botName && c.CurrentCount > 0 &&
+                BoardRules.Neighbors(board, c).Any(n => !string.IsNullOrEmpty(n.Name) && n.Name != botName && n.IsCritical));
     }
 }

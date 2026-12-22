@@ -1,4 +1,5 @@
 using ChainReaction.Model;
+using ChainReaction.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 
@@ -9,27 +10,71 @@ namespace ChainReaction.Pages
         [Inject] public NavigationManager Manager { get; set; } = null!;
         [Inject] public IJSRuntime JSRuntime { get; set; } = null!;
 
+        [Inject] private ProgressService Progress { get; set; } = null!;
+        [Inject] private GameSession Session { get; set; } = null!;
+        [Inject] private TimeProvider Clock { get; set; } = null!;
+
+        private const int MatchesBeforeOnlinePopup = 3;
+
+        private bool showLevels;
+        private bool showCustom;
         private bool showReleasePopup = false;
         private string activeTab = "players"; // "players", "board", "settings"
 
         protected override async Task OnAfterRenderAsync(bool firstRender)
         {
-            if (firstRender)
+            if (!firstRender)
             {
-                try
+                await Progress.SaveAsync(); // keeps any setting just changed; does nothing otherwise
+                return;
+            }
+
+            // Let new players enjoy a few matches before pointing them to the online version.
+            if (Data.MatchesFinished < MatchesBeforeOnlinePopup) return;
+            try
+            {
+                if (!await JSRuntime.InvokeAsync<bool>("blazorFunctions.HasSeenReleasePopup"))
                 {
-                    bool hasSeen = await JSRuntime.InvokeAsync<bool>("blazorFunctions.HasSeenReleasePopup");
-                    if (!hasSeen)
-                    {
-                        showReleasePopup = true;
-                        StateHasChanged();
-                    }
-                }
-                catch
-                {
-                    // Fallback
+                    showReleasePopup = true;
+                    StateHasChanged();
                 }
             }
+            catch (JSException) { }
+        }
+
+        private PlayerProgress Data => Progress.Data;
+        private DateOnly Today => DateOnly.FromDateTime(Clock.GetLocalNow().DateTime);
+        private int Streak => Data.CurrentStreak(Today);
+        private LevelInfo CurrentLevel => LevelCatalog.Get(Data.UnlockedLevel);
+
+        private string PlayLabel => Data switch
+        {
+            { MatchesFinished: 0, UnlockedLevel: 1 } => "Play",
+            { LadderComplete: true } => $"Replay Level {CurrentLevel.Number}",
+            _ => $"Continue · Level {CurrentLevel.Number}"
+        };
+
+        private string DailyStatus =>
+            !Data.HasPlayedDaily(Today) ? "One new board a day. Same for everyone."
+            : Data.LastDaily!.Won ? $"Won in {Data.LastDaily.Turns} turns today. Tap to practise."
+            : "Played today. Tap to practise.";
+
+        private static string Describe(LevelInfo level)
+        {
+            var bots = string.Join(" + ", level.Bots.GroupBy(b => b).Select(g => g.Count() == 1 ? g.Key : $"{g.Count()} {g.Key}"));
+            return $"{(level.IsBoss ? $"Boss: {level.BossName} · " : "")}{level.Rows}×{level.Columns} board · vs {bots} {(level.Bots.Length == 1 ? "bot" : "bots")}";
+        }
+
+        private void PlayLevel(int number) => Play(LevelCatalog.CreateMatch(number, Config.PlayerList[0]));
+
+        private void PlayDaily() =>
+            Play(DailyChallenge.Create(Today, Config.PlayerList[0], counted: !Data.HasPlayedDaily(Today)));
+
+        private void Play(MatchDefinition match)
+        {
+            Session.Match = match;
+            if (Config.Dhwani) _ = JSRuntime.InvokeVoidAsync("blazorFunctions.PlayPop", 1.2).AsTask();
+            Manager.NavigateTo("Game");
         }
 
         private async Task DismissReleasePopup()
@@ -235,14 +280,13 @@ namespace ChainReaction.Pages
             }
         }
 
-        private void StartGame()
+        private void StartGame() => Play(new MatchDefinition(
+            MatchMode.Custom,
+            Math.Clamp(Config.Rows, 4, 25),
+            Math.Clamp(Config.Column, 4, 25),
+            Config.PlayerList.Take(Config.NumberOfPlayer).ToList())
         {
-            try
-            {
-                _ = JSRuntime.InvokeVoidAsync("blazorFunctions.PlayPop", 1.2);
-            }
-            catch {}
-            Manager.NavigateTo("Game");
-        }
+            AutoSize = !Config.IsCusTomDimention
+        });
     }
 }
