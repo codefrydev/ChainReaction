@@ -104,6 +104,48 @@
     }
   }
 
+  /* Suggested move */
+  .cell-hint {
+    outline: 3px solid #fbbf24;
+    outline-offset: -3px;
+    animation: hint-pulse 0.8s ease-in-out infinite alternate;
+  }
+
+  @keyframes hint-pulse {
+    from { box-shadow: 0 0 4px #fbbf24; }
+    to { box-shadow: 0 0 22px #fbbf24; }
+  }
+
+  /* "x5 CHAIN!" */
+  .chain-callout {
+    animation: chain-callout 1s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    text-shadow: 0 2px 0 rgba(0, 0, 0, 0.55), 0 0 24px currentColor;
+  }
+
+  @keyframes chain-callout {
+    0% { opacity: 0; transform: scale(0.6); }
+    15% { opacity: 1; transform: scale(1.12); }
+    60% { opacity: 1; transform: scale(1); }
+    100% { opacity: 0; transform: scale(1) translateY(-14px); }
+  }
+
+  /* The player is nearly out */
+  .arena-danger {
+    border-radius: 1.5rem;
+    animation: arena-danger 1s ease-in-out infinite alternate;
+  }
+
+  @keyframes arena-danger {
+    from { box-shadow: inset 0 0 20px rgba(239, 68, 68, 0.15); }
+    to { box-shadow: inset 0 0 50px rgba(239, 68, 68, 0.45); }
+  }
+
+  .star-pop { animation: star-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) backwards; }
+
+  @keyframes star-pop {
+    from { opacity: 0; transform: scale(0.2) rotate(-40deg); }
+  }
+
   /* 3D Orb Animations */
   .orb-orbit-2 {
     transform-origin: 100px 100px;
@@ -186,4 +228,15 @@
 
 .safe-top {
   padding-top: max(0.75rem, env(safe-area-inset-top));
+}
+
+/* An ad slot Google could not fill takes no space */
+ins.adsbygoogle[data-ad-status="unfilled"] {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-board *, .ambient-blob, .cell-hint, .arena-danger, .star-pop {
+    animation: none !important;
+  }
 }
