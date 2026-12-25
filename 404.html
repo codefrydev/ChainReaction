@@ -11,20 +11,11 @@
             document.getElementById('adsense').dataset.adbreakTest = 'on';
         }
     </script>
-    <!-- Analytics (Only loaded on production domain) -->
+    <!-- Google Analytics, see https://github.com/codefrydev/codefrydev.github.io/blob/main/static/js/measure.js -->
+    <script src="https://codefrydev.in/js/measure.min.js" data-app="Chain Reaction" data-load="now" defer></script>
+    <!-- Clarity (Only loaded on production domain) -->
     <script>
         if (window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
-            // Google Tag Manager
-            const gtmScript = document.createElement('script');
-            gtmScript.async = true;
-            gtmScript.src = 'https://www.googletagmanager.com/gtag/js?id=G-VM01Q3R43D';
-            document.head.appendChild(gtmScript);
-
-            window.dataLayer = window.dataLayer || [];
-            function gtag() { dataLayer.push(arguments); }
-            gtag('js', new Date());
-            gtag('config', 'G-VM01Q3R43D');
-
             // Clarity
             (function (c, l, a, r, i, t, y) {
                 c[a] = c[a] || function () { (c[a].q = c[a].q || []).push(arguments) };
