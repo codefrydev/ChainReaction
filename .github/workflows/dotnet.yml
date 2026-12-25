@@ -23,6 +23,9 @@ jobs:
       run: dotnet publish ChainReaction.csproj -c Release -o release --nologo
     
  
+    - name: Build the styles from the class names in use
+      run: npx --yes tailwindcss@3.4.17 --minify -o release/wwwroot/tailwind.css
+
     - name: Change base-tag in index.html from / to ChainReaction
       run: sed -i 's/<base href="\/" \/>/<base href="\/ChainReaction\/" \/>/g' release/wwwroot/index.html
     

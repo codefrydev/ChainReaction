@@ -60,9 +60,9 @@
     <meta property="og:title" content="Chain Reaction Game | Free Online Multiplayer Strategy Game" />
     <meta property="og:description"
         content="Play Chain Reaction - A free, fun cartoon-themed multiplayer strategy game! Challenge up to 8 players in this explosive orb-placing game." />
-    <meta property="og:image" content="https://codefrydev.in/favicon-32x32.png" />
-    <meta property="og:image:width" content="32" />
-    <meta property="og:image:height" content="32" />
+    <meta property="og:image" content="https://codefrydev.in/ChainReaction/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
     <meta property="og:site_name" content="Chain Reaction" />
     <meta property="og:locale" content="en_US" />
 
@@ -72,7 +72,7 @@
     <meta property="twitter:title" content="Chain Reaction Game | Free Online Multiplayer Strategy Game" />
     <meta property="twitter:description"
         content="Play Chain Reaction - A free, fun cartoon-themed multiplayer strategy game! Challenge up to 8 players." />
-    <meta property="twitter:image" content="https://codefrydev.in/favicon-32x32.png" />
+    <meta property="twitter:image" content="https://codefrydev.in/ChainReaction/og.jpg" />
 
     <!-- Favicon -->
     <link rel="icon" type="image/png" sizes="32x32" href="https://codefrydev.in/favicon-32x32.png" />
@@ -99,33 +99,14 @@
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link
-        href="https://fonts.googleapis.com/css2?family=Chewy&family=Fredoka:wght@400;500;600;700&family=Outfit:wght@400;600;700;800;900&display=swap"
-        rel="stylesheet" />
+    <!-- The fonts may come later: the page does not wait for them -->
+    <link rel="stylesheet" media="print" onload="this.media='all'"
+        href="https://fonts.googleapis.com/css2?family=Chewy&family=Fredoka:wght@400;500;600;700&family=Outfit:wght@400;600;700;800;900&display=swap" />
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chewy&family=Fredoka:wght@400;500;600;700&family=Outfit:wght@400;600;700;800;900&display=swap" /></noscript>
 
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ['Fredoka', 'Outfit', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
-                        heading: ['Outfit', 'Fredoka', 'sans-serif'],
-                        fun: ['Chewy', 'cursive'],
-                    },
-                    animation: {
-                        'fade-in': 'fade-in 0.18s cubic-bezier(0.16, 1, 0.3, 1)',
-                        'scale-in': 'scale-in 0.22s cubic-bezier(0.16, 1, 0.3, 1)',
-                        'slide-up': 'slide-up 0.25s cubic-bezier(0.16, 1, 0.3, 1)',
-                        'pulse-glow': 'pulse-glow 1.5s ease-in-out infinite',
-                        'critical-pulse': 'critical-pulse 0.8s ease-in-out infinite',
-                        'orbit-spin': 'orbit-spin 2s linear infinite',
-                    }
-                }
-            }
-        }
-    </script>
     <link href="app.css" rel="stylesheet" />
+    <!-- Built from the class names in the .razor files, see tailwind.config.js. Publishing builds it again. -->
+    <link href="tailwind.css" rel="stylesheet" />
 
     <!-- JSON-LD Structured Data -->
     <script type="application/ld+json">
@@ -161,7 +142,7 @@
             "ratingCount": "679",
             "bestRating": "5"
         },
-        "image": "https://codefrydev.in/favicon-32x32.png",
+        "image": "https://codefrydev.in/ChainReaction/og.jpg",
         "inLanguage": "en-US"
     }
     </script>
@@ -287,6 +268,7 @@
         <!-- Loading screen. Blazor sets --blazor-load-percentage as files arrive, so the bar shows real progress. -->
         <div class="app-loading" role="status" aria-label="Loading Chain Reaction">
             <h1>Chain Reaction</h1>
+            <p>Take turns placing one orb at a time, on an empty cell or on one you already own. Corners hold 1 orb, edges 2 and all other cells 3. One more and the cell bursts: its orbs fly to the cells next to it and make them yours. One burst can set off the next, and a single move can turn a losing board around.</p>
             <div class="app-loading-track"><div class="app-loading-bar"></div></div>
         </div>
         <style>
@@ -305,6 +287,16 @@
                 margin: 0;
                 font: 800 28px/1.2 'Outfit', system-ui, sans-serif;
                 color: #f8fafc;
+            }
+
+            .app-loading p {
+                box-sizing: border-box;
+                max-width: 460px;
+                margin: 0;
+                padding: 0 24px;
+                font: 500 18px/1.5 'Fredoka', system-ui, sans-serif;
+                text-align: center;
+                color: #cbd5e1;
             }
 
             .app-loading-track {
