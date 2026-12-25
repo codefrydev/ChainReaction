@@ -22,7 +22,7 @@ window.gameAds = (function () {
         for (let i = 0; pairs && i + 1 < pairs.length; i += 2) params[pairs[i]] = pairs[i + 1];
         events.push([name, params]);
         if (events.length > 200) events.shift();
-        if (typeof window.gtag === 'function') window.gtag('event', name, params);
+        window.cfdMeasure?.(name, params); // to Google Analytics and Clarity, see measure.js
     }
 
     function adStarted() {
