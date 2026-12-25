@@ -4,46 +4,6 @@
 
 <SlidingBubble />
 
-@if (showReleasePopup)
-{
-    <Modal IsOpen="showReleasePopup" IsOpenChanged="DismissReleasePopup" Title="🎉 Online Multiplayer is Live!" CloseOnBackdrop="true">
-        <ChildContent>
-            <div class="space-y-3.5 text-center sm:text-left text-slate-200">
-                <p class="text-sm sm:text-base text-slate-300">
-                    Looking to play with friends across different devices? Check out the new real-time <strong>Online Chain Reaction</strong>!
-                </p>
-                <div class="rounded-2xl bg-indigo-950/70 border border-indigo-500/30 p-3.5 flex items-center justify-between gap-3">
-                    <div class="flex items-center gap-2.5 min-w-0">
-                        <span class="text-2xl shrink-0">🌍</span>
-                        <div class="min-w-0 text-left">
-                            <p class="text-sm font-bold text-indigo-300 truncate">chainreaction.codefrydev.in</p>
-                            <p class="text-xs text-slate-400">Multiplayer lobbies & room codes</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </ChildContent>
-        <Footer>
-            <div class="flex flex-col sm:flex-row gap-2.5 sm:justify-end">
-                <button type="button"
-                        class="px-4 py-2.5 rounded-xl btn-subtle text-slate-300 font-semibold text-sm hover:text-white"
-                        @onclick="DismissReleasePopup">
-                    Stay on Local Mode
-                </button>
-                <a href="https://chainreaction.codefrydev.in/" data-measure="tool_action" data-measure-name="online_game"
-                   target="_blank"
-                   rel="noopener noreferrer"
-                   class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-slate-950 font-bold shadow-lg shadow-amber-500/20 text-sm transition-all">
-                    <span>Try Online Game</span>
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-                    </svg>
-                </a>
-            </div>
-        </Footer>
-    </Modal>
-}
-
 <main class="relative z-10 w-full max-w-2xl mx-auto min-h-[100dvh] flex flex-col gap-3 sm:gap-4 p-3 sm:p-5 safe-bottom safe-top">
 
     <!-- Header -->

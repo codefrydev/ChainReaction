@@ -14,32 +14,13 @@ namespace ChainReaction.Pages
         [Inject] private GameSession Session { get; set; } = null!;
         [Inject] private TimeProvider Clock { get; set; } = null!;
 
-        private const int MatchesBeforeOnlinePopup = 3;
-
         private bool showLevels;
         private bool showCustom;
-        private bool showReleasePopup = false;
         private string activeTab = "players"; // "players", "board", "settings"
 
         protected override async Task OnAfterRenderAsync(bool firstRender)
         {
-            if (!firstRender)
-            {
-                await Progress.SaveAsync(); // keeps any setting just changed; does nothing otherwise
-                return;
-            }
-
-            // Let new players enjoy a few matches before pointing them to the online version.
-            if (Data.MatchesFinished < MatchesBeforeOnlinePopup) return;
-            try
-            {
-                if (!await JSRuntime.InvokeAsync<bool>("blazorFunctions.HasSeenReleasePopup"))
-                {
-                    showReleasePopup = true;
-                    StateHasChanged();
-                }
-            }
-            catch (JSException) { }
+            if (!firstRender) await Progress.SaveAsync(); // keeps any setting just changed; does nothing otherwise
         }
 
         private PlayerProgress Data => Progress.Data;
@@ -75,16 +56,6 @@ namespace ChainReaction.Pages
             Session.Match = match;
             if (Config.Dhwani) _ = JSRuntime.InvokeVoidAsync("blazorFunctions.PlayPop", 1.2).AsTask();
             Manager.NavigateTo("Game");
-        }
-
-        private async Task DismissReleasePopup()
-        {
-            showReleasePopup = false;
-            try
-            {
-                await JSRuntime.InvokeVoidAsync("blazorFunctions.SetSeenReleasePopup");
-            }
-            catch {}
         }
 
         private void SetGameMode(string mode)

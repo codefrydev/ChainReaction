@@ -210,6 +210,29 @@ window.blazorFunctions = {
     PlayDefeat: function () {
         audioMgr.playDefeat();
     },
+    // Somebody tapped a cell that is not theirs, or it is not their turn: the cell shakes and says why
+    Nope: function (cell, why) {
+        const arena = document.getElementById('arena');
+        const el = arena && arena.querySelector(`[data-cell="${cell}"]`);
+        if (!el) return;
+        el.classList.remove('cell-nope');
+        void el.offsetWidth; // starts the shaking again when they tap twice
+        el.classList.add('cell-nope');
+        clearTimeout(this._answerTimer);
+        arena.querySelector('.tap-answer')?.remove();
+        const answer = document.createElement('div');
+        answer.className = 'tap-answer';
+        answer.setAttribute('role', 'status');
+        answer.textContent = why;
+        arena.appendChild(answer);
+        const at = el.getBoundingClientRect();
+        const box = arena.getBoundingClientRect();
+        const left = at.left - box.left + at.width / 2 - answer.offsetWidth / 2;
+        const top = at.top - box.top - answer.offsetHeight - 6;
+        answer.style.left = Math.max(4, Math.min(left, box.width - answer.offsetWidth - 4)) + 'px';
+        answer.style.top = (top < 4 ? at.bottom - box.top + 6 : top) + 'px';
+        this._answerTimer = setTimeout(() => { answer.remove(); el.classList.remove('cell-nope'); }, 1100);
+    },
     SetMute: function (muted) {
         audioMgr.isMuted = muted;
     },
@@ -302,18 +325,5 @@ window.blazorFunctions = {
             requestAnimationFrame(frame);
         }
         requestAnimationFrame(frame);
-    },
-    // LocalStorage helper for announcement popup
-    HasSeenReleasePopup: function () {
-        try {
-            return localStorage.getItem('cr_release_popup_dismissed') === 'true';
-        } catch (e) {
-            return false;
-        }
-    },
-    SetSeenReleasePopup: function () {
-        try {
-            localStorage.setItem('cr_release_popup_dismissed', 'true');
-        } catch (e) {}
     }
 };

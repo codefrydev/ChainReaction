@@ -177,7 +177,14 @@ public partial class Index : IAsyncDisposable
 
     private async Task UserClicked(Cell cell)
     {
-        if (!HumanCanAct || match is null || !cell.IsAvailableFor(match.Current.Name)) return;
+        if (match is null || outcome is not null || Ads.IsShowing) return;
+        if (!HumanCanAct || !cell.IsAvailableFor(match.Current.Name))
+        {
+            // A tap that does nothing feels like a broken game, so it always gets an answer
+            Js("blazorFunctions.Nope", $"{cell.X}-{cell.Y}",
+                match.Current.IsBot ? $"{match.Current.Name} is playing" : HumanCanAct ? $"{cell.Name} has this cell" : "One moment");
+            return;
+        }
         if (HelpAllowed)
         {
             snapshots.Add(match.Capture());

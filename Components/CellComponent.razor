@@ -3,9 +3,8 @@
 
 <div class="game-cell shrink-0 select-none @(cell.IsCritical ? "cell-critical" : "") @(IsHinted ? "cell-hint" : "")"
      style="@GetCellStyle()"
+     data-cell="@($"{cell.X}-{cell.Y}")"
      @onclick="OnClick"
-     @onmouseenter="OnEnter"
-     @onmouseleave="OnExit"
      title="@GetCellTooltip()">
 
     @if (cell.CurrentCount > 0)
@@ -79,11 +78,10 @@
             }
         </svg>
     }
-    else if (isHovered && IsCurrentPlayerValid())
+    else
     {
         <!-- Ghost preview orb on hover -->
-        <div class="w-1/3 h-1/3 rounded-full opacity-35 animate-pulse pointer-events-none shadow-sm"
-             style="background: @Config.CurrentUserColor;"></div>
+        <div class="cell-preview w-1/3 h-1/3 rounded-full opacity-35 pointer-events-none shadow-sm"></div>
     }
 
     <!-- Subtle Capacity Dot Marker in Bottom Corner -->
@@ -98,17 +96,21 @@
 @code {
     [Parameter] public Cell cell { get; set; } = new();
     [Parameter] public EventCallback OnClick { get; set; }
-    [Parameter] public string CurrentPlayerName { get; set; } = string.Empty;
-
     [Parameter] public bool IsHinted { get; set; }
 
-    private bool isHovered = false;
+    private (Cell, int, string, string, bool, int) shown;
 
-    private void OnEnter() => isHovered = true;
-    private void OnExit() => isHovered = false;
+    // A move touches a few cells. Drawing all the others again made every tap on a phone wait for half a second.
+    protected override bool ShouldRender()
+    {
+        var now = (cell, cell.CurrentCount, cell.Name, cell.Color, IsHinted, Config.CellHeight);
+        if (now == shown) return false;
+        shown = now;
+        return true;
+    }
 
-    private bool IsCurrentPlayerValid() =>
-        string.IsNullOrEmpty(cell.Name) || cell.Name == CurrentPlayerName;
+    protected override void OnInitialized() =>
+        shown = (cell, cell.CurrentCount, cell.Name, cell.Color, IsHinted, Config.CellHeight);
 
     private string GetCellStyle()
     {

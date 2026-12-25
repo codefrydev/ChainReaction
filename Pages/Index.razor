@@ -291,15 +291,14 @@
         <div id="arena" class="relative flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden @(InDanger ? "arena-danger" : "")">
             @if (match is not null)
             {
-                <div class="game-board inline-flex flex-col p-1.5 sm:p-2 rounded-2xl glass-card border border-slate-700/60 shadow-2xl select-none @(CurrentPlayer!.IsBot ? "pointer-events-none" : "")"
-                     style="box-shadow: 0 10px 40px -10px @CurrentPlayer.GlowColorFormed();">
+                <div class="game-board inline-flex flex-col p-1.5 sm:p-2 rounded-2xl glass-card border border-slate-700/60 shadow-2xl select-none @(CurrentPlayer!.IsBot ? "" : "board-open")"
+                     style="--turn: @Config.CurrentUserColor; box-shadow: 0 10px 40px -10px @CurrentPlayer.GlowColorFormed();">
                     @foreach (var rowItem in match.Grid)
                     {
                         <div class="flex flex-row shrink-0">
                             @foreach (var cell in rowItem)
                             {
                                 <CellComponent cell="cell"
-                                               CurrentPlayerName="@(CurrentPlayer.IsBot ? string.Empty : CurrentPlayer.Name)"
                                                IsHinted="cell == hintCell"
                                                OnClick="@(() => UserClicked(cell))" />
                             }
